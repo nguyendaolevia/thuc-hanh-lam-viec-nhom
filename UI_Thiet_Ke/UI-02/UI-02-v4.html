@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>UI-02 · Tổng quan bệnh nhân (v4 – Tờ dặn dò)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f7f4ee;
+      --ink: #1e1d1a;
+      --muted: #625d54;
+      --line: #e3ddd2;
+      --line-strong: #cfc7b8;
+      --accent: #24493f;
+      --accent-hover: #1b3a32;
+      --accent-ink: #f6f1e7;
+      --accent-ink-muted: #c9d6cf;
+      --accent-soft: #e4ece6;
+      --warn: #9a3412;
+      --warn-soft: #fbece2;
+      --danger: #a8231a;
+      --danger-soft: #fbe9e7;
+      --skeleton: #ebe5da;
+      --radius: 14px;
+      --font: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 400 16px/1.55 var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    button { font: inherit; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* ---------- Sidebar điều hướng dùng chung ---------- */
+    .app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100dvh; }
+    .sidebar {
+      position: sticky; top: 0; z-index: 20; height: 100dvh;
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 22px 16px 16px; border-right: 1px solid var(--line); background: #f0ebe2;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 2px 12px 22px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+    .brand svg { width: 26px; height: 26px; flex-shrink: 0; color: var(--accent); }
+    .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+    .nav a {
+      position: relative; display: flex; align-items: center; gap: 12px;
+      height: 46px; padding: 0 12px; border-radius: 10px;
+      color: var(--muted); text-decoration: none; font-size: 16px; font-weight: 500; white-space: nowrap;
+    }
+    .nav a svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .nav a:hover { color: var(--ink); background: rgb(0 0 0 / 0.04); }
+    .nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+    .nav .count {
+      margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px;
+      background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; line-height: 22px; text-align: center;
+    }
+    .user { display: flex; align-items: center; gap: 10px; padding: 16px 12px 6px; border-top: 1px solid var(--line); }
+    .user-text { min-width: 0; line-height: 1.35; }
+    .user-name { display: block; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-id { font-size: 13px; color: var(--muted); }
+    .avatar {
+      display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none;
+    }
+    .logout { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: var(--muted); font-size: 15px; text-decoration: none; }
+    .logout svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .logout:hover { color: var(--ink); background: rgb(0 0 0 / 0.04); }
+
+    /* ---------- Trang ---------- */
+    main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 40px 40px 96px; }
+    .greet { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 24px; }
+    .greet h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+    .greet p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    /* Khối 1 — lịch hẹn: bề mặt nhấn duy nhất của trang */
+    .visit {
+      position: relative;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 40px; align-items: end;
+      padding: 32px 36px; border-radius: var(--radius);
+      background: var(--accent); color: var(--accent-ink);
+    }
+    .eyebrow { margin: 0 0 6px; font-size: 14px; font-weight: 500; letter-spacing: 0.02em; color: var(--accent-ink-muted); }
+    .visit-when { margin: 0; font-size: 44px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
+    .visit-where { margin: 10px 0 0; font-size: 18px; }
+    .visit-who { margin: 2px 0 0; font-size: 15px; color: var(--accent-ink-muted); }
+    .visit-prep {
+      grid-column: 1 / -1;
+      display: flex; gap: 12px; align-items: baseline;
+      margin: 4px 0 0; padding-top: 20px; border-top: 1px solid rgb(246 241 231 / 0.18);
+      font-size: 16px;
+    }
+    .visit-prep b { flex-shrink: 0; font-weight: 600; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 48px; padding: 0 22px; border-radius: 10px; border: 0;
+      font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+    }
+    .btn svg { width: 18px; height: 18px; }
+    .btn-on-accent { background: var(--accent-ink); color: var(--accent); }
+    .btn-on-accent:hover { background: #fff; }
+    .btn-quiet { height: 44px; padding: 0 16px; background: transparent; color: var(--ink); border: 1px solid var(--line-strong); font-weight: 500; font-size: 15px; }
+    .btn-quiet:hover { background: rgb(0 0 0 / 0.04); }
+
+    /* Lưới dưới */
+    .below { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 56px; margin-top: 48px; }
+    .aside { display: grid; gap: 40px; align-content: start; }
+
+    .sec { position: relative; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
+    .sec-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+    .sec-head .meta { color: var(--muted); font-size: 15px; }
+    .more { display: inline-flex; align-items: center; gap: 4px; margin-top: 14px; color: var(--accent); font-size: 15px; font-weight: 600; text-decoration: none; }
+    .more:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .more svg { width: 16px; height: 16px; }
+
+    /* Khối 2 — việc hôm nay */
+    .tasks { list-style: none; margin: 0; padding: 0; }
+    .task a {
+      display: grid; grid-template-columns: 64px 28px minmax(0, 1fr) auto; gap: 4px 12px; align-items: start;
+      padding: 18px 8px; margin: 0 -8px; border-bottom: 1px solid var(--line);
+      text-decoration: none; border-radius: 8px;
+    }
+    .task a:hover { background: rgb(0 0 0 / 0.03); }
+    .task-time { font-size: 18px; font-weight: 600; padding-top: 1px; }
+    .task-mark { width: 22px; height: 22px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; }
+    .task.done .task-mark { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .task.done .task-mark svg { width: 14px; height: 14px; }
+    .task.late .task-mark { border-color: var(--warn); }
+    .task-title { font-size: 17px; font-weight: 500; }
+    .task.done .task-title { color: var(--muted); }
+    .task-src { grid-column: 3; font-size: 14px; color: var(--muted); }
+    .task-state { grid-row: 1; grid-column: 4; font-size: 14px; font-weight: 500; color: var(--muted); padding-top: 2px; white-space: nowrap; }
+    .task.late .task-state { color: var(--warn); background: var(--warn-soft); padding: 2px 10px; border-radius: 6px; }
+    .tag-self { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+
+    /* Khối 3 — yêu cầu hỗ trợ */
+    .req { margin: 16px 0 0; font-size: 17px; }
+    .req a { text-decoration: none; }
+    .req strong { font-size: 32px; font-weight: 600; line-height: 1; margin-right: 6px; vertical-align: -2px; }
+    .req-row { display: flex; gap: 32px; }
+    .req-row a { display: block; }
+    .req-row a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+    .req-latest { margin: 16px 0 0; padding-left: 14px; border-left: 2px solid var(--accent); font-size: 15px; color: var(--muted); }
+    .req-latest b { color: var(--ink); font-weight: 500; }
+    .req-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 18px; }
+    .req-actions .more { margin-top: 0; }
+
+    /* Khối 4 — thông báo */
+    .notes { list-style: none; margin: 0; padding: 0; }
+    .notes a { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+    .notes a:hover .note-title { text-decoration: underline; text-underline-offset: 3px; }
+    .note-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateY(-2px); }
+    .note-title { font-size: 16px; }
+    .note-title .num { white-space: nowrap; }
+    .note-time { font-size: 14px; color: var(--muted); white-space: nowrap; }
+
+    /* Trạng thái */
+    .sk { background: var(--skeleton); border-radius: 6px; animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+    @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+    .visit.is-loading .sk { background: rgb(246 241 231 / 0.14); }
+    .visit.is-empty { background: transparent; color: var(--ink); border: 1.5px dashed var(--line-strong); }
+    .visit.is-empty .eyebrow, .visit.is-empty .visit-who { color: var(--muted); }
+    .visit.is-empty .visit-when { font-size: 28px; }
+    .visit.is-error, .err {
+      background: var(--danger-soft); color: var(--ink); border: 1px solid rgb(168 35 26 / 0.18);
+    }
+    .err { margin-top: 16px; padding: 4px 0 4px 16px; border: 0; border-left: 3px solid var(--danger); border-radius: 0; background: transparent; }
+    .err-title, .visit.is-error .visit-when { color: var(--danger); }
+    .visit.is-error .visit-when { font-size: 24px; }
+    .err-title { margin: 0; font-weight: 600; font-size: 16px; }
+    .err p, .visit.is-error .visit-who { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+    .err .btn-quiet, .visit.is-error .btn-quiet { margin-top: 12px; background: #fff; }
+    .err p { margin-top: 2px; }
+    .visit.is-error .btn-quiet { margin-top: 0; }
+    .empty { margin: 16px 0 0; color: var(--muted); font-size: 16px; }
+
+    /* Số đối chiếu Bảng 1.12 — chỉ hiện khi xuất hình cho báo cáo */
+    [data-ref]::before {
+      content: attr(data-ref); display: none;
+      position: absolute; top: -12px; left: -12px; z-index: 5;
+      width: 24px; height: 24px; border-radius: 50%; place-items: center;
+      background: #111; color: #fff; font: 600 13px/1 var(--font);
+    }
+    .sec[data-ref]::before { top: -32px; left: 0; }
+    body[data-so="1"] [data-ref]::before { display: grid; }
+
+    /* Thanh xem trạng thái của bản thiết kế (không thuộc giao diện) */
+    .review {
+      position: fixed; right: 16px; bottom: 16px; z-index: 50;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100vw - 32px);
+      padding: 6px; border-radius: 12px; background: #1e1d1a; color: #e9e4da;
+      font: 500 13px/1 system-ui, sans-serif; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+    }
+    .review span { padding: 0 6px; color: #a59f93; }
+    .review a { padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+    .review a:hover { background: rgb(255 255 255 / 0.08); }
+    .review a[aria-current="true"] { background: #e9e4da; color: #1e1d1a; }
+    body[data-frame="1"] .review { display: none; }
+
+    /* ---------- Màn hình hẹp ---------- */
+    @media (max-width: 1179px) {
+      .app { grid-template-columns: 80px minmax(0, 1fr); }
+      .sidebar { padding: 22px 12px 16px; align-items: center; }
+      .brand { padding: 2px 0 22px; }
+      .brand span, .nav a span:not(.count), .user-text, .logout span { display: none; }
+      .nav { align-self: stretch; }
+      .nav a, .logout { justify-content: center; padding: 0; }
+      .nav .count { position: absolute; top: 4px; right: 8px; min-width: 18px; height: 18px; line-height: 18px; font-size: 11px; padding: 0 5px; }
+      .user { padding: 16px 0 6px; align-self: stretch; justify-content: center; }
+      .logout { align-self: stretch; }
+    }
+    @media (max-width: 900px) {
+      .below { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+    }
+    @media (max-width: 720px) {
+      .app { display: block; }
+      .sidebar {
+        height: 56px; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); background: var(--bg);
+      }
+      .brand { padding: 0; }
+      .brand span { display: inline; }
+      .user { padding: 0; border-top: 0; margin-left: auto; align-self: auto; }
+      .logout { align-self: auto; height: 38px; padding: 0 8px; }
+      .nav .desk-only { display: none; }
+      .nav {
+        position: fixed; inset: auto 0 0 0; z-index: 30;
+        flex-direction: row; justify-content: space-around; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+        background: var(--bg); border-top: 1px solid var(--line);
+      }
+      .nav a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; height: 52px; padding: 4px 2px; font-size: 11.5px; justify-content: center; }
+      .nav a span:not(.count) { display: inline; }
+      .nav a svg { width: 22px; height: 22px; }
+      .nav a[aria-current="page"] { background: transparent; }
+      .nav .count { top: 2px; right: auto; left: calc(50% + 6px); }
+      main { padding: 24px 16px 140px; }
+      .greet h1 { font-size: 24px; }
+      .visit { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; gap: 20px; }
+      .visit-when { font-size: 34px; }
+      .visit-where { font-size: 17px; }
+      .visit .btn { width: 100%; }
+      .visit-prep { flex-direction: column; gap: 2px; }
+      .task a { grid-template-columns: 52px 26px minmax(0, 1fr); }
+      .task-time { font-size: 16px; }
+      .task-state { grid-row: auto; grid-column: 3; padding-top: 4px; justify-self: start; }
+      .review { position: static; margin: -100px 16px 100px; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#UI-02" title="Chăm sóc sau khám">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.75 4.75 6v5.5c0 5.1 3.1 9.35 7.25 10.75 4.15-1.4 7.25-5.65 7.25-10.75V6L12 2.75Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.75 12.25h2.1l1.4-2.75 1.9 5 1.35-2.25h1.75" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Chăm sóc sau khám</span>
+    </a>
+    <nav class="nav" aria-label="Điều hướng chính" id="nav"></nav>
+    <div class="user">
+      <a class="avatar" href="#UI-03" aria-label="Hồ sơ của tôi" title="Nguyễn Văn Thành · BN-2048">NT</a>
+      <span class="user-text"><span class="user-name">Nguyễn Văn Thành</span><span class="user-id num">Mã BN-2048</span></span>
+    </div>
+    <a class="logout" href="#UI-01" aria-label="Đăng xuất" title="Đăng xuất"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg><span>Đăng xuất</span></a>
+  </aside>
+
+  <main>
+    <div class="greet">
+      <h1>Xin chào, Nguyễn Văn Thành</h1>
+      <p class="num">Thứ Tư, 28/10/2026 · Nhắc hẹn cập nhật lúc 10:30</p>
+    </div>
+    <div id="b1"></div>
+    <div class="below">
+      <div id="b2"></div>
+      <div class="aside">
+        <div id="b3"></div>
+        <div id="b4"></div>
+      </div>
+    </div>
+  </main>
+
+  </div>
+
+  <nav class="review" aria-label="Xem trạng thái thiết kế" id="review"></nav>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const state = { tt: params.get("tt") || "du-lieu", so: params.get("so") || "0" };
+    document.body.dataset.so = state.so;
+    if (params.has("frame")) document.body.dataset.frame = "1";
+
+    const I = {
+      arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+      retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>',
+      home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>',
+      heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
+      cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>',
+      chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+      file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+      bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
+    };
+
+    // Thanh điều hướng dùng chung
+    const navItems = [
+      { label: "Tổng quan", href: "#UI-02", icon: I.home, current: true },
+      { label: "Chăm sóc", href: "#UI-04", icon: I.heart },
+      { label: "Lịch khám", href: "#UI-05", icon: I.cal },
+      { label: "Hỗ trợ", href: "#UI-06", icon: I.chat },
+      { label: "Hồ sơ", href: "#UI-03", icon: I.file, desk: true },
+      { label: "Thông báo", href: "#UI-07", icon: I.bell, count: 2 }
+    ];
+    document.getElementById("nav").innerHTML = navItems.map((n) => `
+      <a href="${n.href}" title="${n.label}" ${n.current ? 'aria-current="page"' : ""} ${n.desk ? 'class="desk-only"' : ""}>${n.icon}<span>${n.label}</span>${n.count ? `<span class="count num" aria-label="${n.count} chưa đọc">${n.count}</span>` : ""}</a>
+    `).join("");
+
+    const errorBox = (title) => `
+      <div class="err" role="alert">
+        <p class="err-title">${title}</p>
+        <p>Kiểm tra kết nối mạng rồi thử lại. Các phần khác trên trang vẫn dùng được.</p>
+        <button type="button" class="btn btn-quiet">${I.retry}Thử lại</button>
+      </div>`;
+
+    // Khối 1 — Lịch sắp tới → UI-05
+    function block1() {
+      if (state.tt === "dang-tai") return `
+        <section class="visit is-loading" data-ref="1" aria-busy="true" aria-label="Đang tải lịch tái khám">
+          <div><div class="sk" style="width:140px;height:14px"></div><div class="sk" style="width:320px;max-width:100%;height:44px;margin-top:12px"></div><div class="sk" style="width:260px;max-width:100%;height:16px;margin-top:14px"></div></div>
+        </section>`;
+      if (state.tt === "rong") return `
+        <section class="visit is-empty" data-ref="1">
+          <div>
+            <p class="eyebrow">Lần tái khám tới</p>
+            <h2 class="visit-when">Chưa có lịch tái khám</h2>
+            <p class="visit-who">Khi bác sĩ hẹn lịch mới, ngày giờ và phòng khám sẽ hiện ở đây.</p>
+          </div>
+          <a class="btn btn-quiet" href="#UI-05">Xem lịch khám ${I.arrow}</a>
+        </section>`;
+      if (state.tt === "loi") return `
+        <section class="visit is-error" data-ref="1" role="alert">
+          <div>
+            <h2 class="visit-when">Chưa tải được lịch tái khám</h2>
+            <p class="visit-who">Kiểm tra kết nối mạng rồi thử lại. Các phần khác trên trang vẫn dùng được.</p>
+          </div>
+          <button type="button" class="btn btn-quiet">${I.retry}Thử lại</button>
+        </section>`;
+      return `
+        <section class="visit" data-ref="1" aria-labelledby="visit-h">
+          <div>
+            <p class="eyebrow">Lần tái khám tới · còn chưa đầy 24 giờ</p>
+            <h2 class="visit-when num" id="visit-h">Sáng mai, 8:30</h2>
+            <p class="visit-where num">Thứ Năm 29/10 · Phòng 204, tầng 2 khu A · Khoa Tim mạch</p>
+            <p class="visit-who">Bác sĩ Trần Minh Đức</p>
+          </div>
+          <a class="btn btn-on-accent" href="#UI-05">Xem lịch khám ${I.arrow}</a>
+          <p class="visit-prep"><b>Trước khi đi</b><span>Nhịn ăn sáng để lấy máu xét nghiệm. Mang theo sổ khám và toa thuốc cũ.</span></p>
+        </section>`;
+    }
+
+    // Khối 2 — Việc chăm sóc → UI-04 (chỉ điều hướng, không sửa dữ liệu tại đây)
+    function block2() {
+      const head = (meta) => `<div class="sec-head"><h2>Việc chăm sóc hôm nay</h2>${meta ? `<span class="meta">${meta}</span>` : ""}</div>`;
+      let body;
+      if (state.tt === "dang-tai") body = `<div aria-busy="true">${[0, 1, 2].map(() => `<div style="display:flex;gap:16px;padding:20px 0;border-bottom:1px solid var(--line)"><div class="sk" style="width:48px;height:18px"></div><div style="flex:1"><div class="sk" style="width:70%;height:18px"></div><div class="sk" style="width:40%;height:14px;margin-top:8px"></div></div></div>`).join("")}</div>`;
+      else if (state.tt === "rong") body = `<p class="empty">Bác sĩ chưa ban hành kế hoạch chăm sóc cho lần khám này. Khi có, các việc cần làm mỗi ngày sẽ hiện ở đây.</p><a class="more" href="#UI-04">Xem trang chăm sóc ${I.arrow}</a>`;
+      else if (state.tt === "loi") body = errorBox("Chưa tải được việc chăm sóc hôm nay");
+      else {
+        const tasks = [
+          { time: "07:15", cls: "done", title: "Đo huyết áp buổi sáng", src: '<span class="tag-self">Bạn tự ghi</span>126/82 mmHg · mạch 74', state: "Đã ghi" },
+          { time: "08:00", cls: "late", title: "Uống Amlodipin 5 mg", src: "Bác sĩ chỉ định · 1 viên sau ăn sáng", state: "Chưa ghi nhận" },
+          { time: "17:30", cls: "", title: "Đi bộ nhẹ 20 phút", src: "Bác sĩ chỉ định · bữa tối ăn giảm mặn", state: "Chiều nay" }
+        ];
+        body = `
+          <ul class="tasks">${tasks.map((t) => `
+            <li class="task ${t.cls}"><a href="#UI-04">
+              <span class="task-time num">${t.time}</span>
+              <span class="task-mark" aria-hidden="true">${t.cls === "done" ? I.check : ""}</span>
+              <span class="task-title">${t.title}</span>
+              <span class="task-state">${t.state}</span>
+              <span class="task-src num">${t.src}</span>
+            </a></li>`).join("")}
+          </ul>
+          <a class="more" href="#UI-04">Xem cả kế hoạch và ghi nhận ${I.arrow}</a>`;
+      }
+      const meta = state.tt === "du-lieu" ? "Còn 2 việc" : "";
+      return `<section class="sec" data-ref="2" aria-label="Việc chăm sóc hôm nay">${head(meta)}${body}</section>`;
+    }
+
+    // Khối 3 — Yêu cầu hỗ trợ → UI-06
+    function block3() {
+      let body;
+      if (state.tt === "dang-tai") body = `<div aria-busy="true" style="display:flex;gap:32px;margin-top:18px"><div class="sk" style="width:110px;height:34px"></div><div class="sk" style="width:110px;height:34px"></div></div>`;
+      else if (state.tt === "loi") body = errorBox("Chưa tải được số yêu cầu");
+      else body = `
+        <div class="req req-row">
+          <a href="#UI-06"><strong class="num">1</strong><span>đang chờ</span></a>
+          <a href="#UI-06"><strong class="num">1</strong><span>có trả lời mới</span></a>
+        </div>
+        <p class="req-latest"><b>Bác sĩ đã trả lời:</b> hướng dẫn nhịn ăn trước khi lấy máu. <span class="num">09:40</span></p>
+        <div class="req-actions">
+          <a class="btn btn-quiet" href="#UI-06-tao">Gửi yêu cầu mới</a>
+          <a class="more" href="#UI-06">Xem tất cả ${I.arrow}</a>
+        </div>`;
+      return `<section class="sec" data-ref="3" aria-label="Yêu cầu hỗ trợ"><div class="sec-head"><h2>Yêu cầu hỗ trợ</h2></div>${body}</section>`;
+    }
+
+    // Khối 4 — Thông báo → UI-07 (mở đối tượng sau kiểm tra quyền)
+    function block4() {
+      let body;
+      if (state.tt === "dang-tai") body = `<div aria-busy="true">${[0, 1].map(() => `<div style="padding:16px 0;border-bottom:1px solid var(--line)"><div class="sk" style="width:85%;height:16px"></div></div>`).join("")}</div>`;
+      else if (state.tt === "loi") body = errorBox("Chưa tải được thông báo");
+      else body = `
+        <ul class="notes">
+          <li><a href="#UI-05"><span class="note-dot" aria-label="Chưa đọc"></span><span class="note-title">Đề nghị đổi lịch đã được duyệt</span><span class="note-time">Hôm qua</span></a></li>
+          <li><a href="#UI-06"><span class="note-dot" aria-label="Chưa đọc"></span><span class="note-title">Bác sĩ trả lời yêu cầu <span class="num">#YC-104</span></span><span class="note-time num">09:40</span></a></li>
+        </ul>
+        <a class="more" href="#UI-07">Tất cả thông báo ${I.arrow}</a>`;
+      const meta = state.tt === "du-lieu" ? '<span class="meta">2 chưa đọc</span>' : "";
+      return `<section class="sec" data-ref="4" aria-label="Thông báo"><div class="sec-head"><h2>Thông báo</h2>${meta}</div>${body}</section>`;
+    }
+
+    document.getElementById("b1").innerHTML = block1();
+    document.getElementById("b2").innerHTML = block2();
+    document.getElementById("b3").innerHTML = block3();
+    document.getElementById("b4").innerHTML = block4();
+
+    // Thanh xem trạng thái (chỉ dùng khi duyệt thiết kế)
+    const link = (patch, label, on) => `<a href="?${new URLSearchParams({ ...state, ...patch })}" aria-current="${on}">${label}</a>`;
+    document.getElementById("review").innerHTML = `
+      <span>Trạng thái</span>
+      ${link({ tt: "du-lieu" }, "Có dữ liệu", state.tt === "du-lieu")}
+      ${link({ tt: "dang-tai" }, "Đang tải", state.tt === "dang-tai")}
+      ${link({ tt: "rong" }, "Rỗng", state.tt === "rong")}
+      ${link({ tt: "loi" }, "Lỗi", state.tt === "loi")}
+      <span>·</span>
+      ${link({ so: state.so === "1" ? "0" : "1" }, "Số đối chiếu 1–4", state.so === "1")}`;
+  </script>
+</body>
+</html>
