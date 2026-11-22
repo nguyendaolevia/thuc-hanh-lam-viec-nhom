@@ -1,0 +1,108 @@
+﻿:root {
+  --bg: #f7f4ee;
+  --ink: #1e1d1a;
+  --muted: #625d54;
+  --line: #e3ddd2;
+  --line-strong: #cfc7b8;
+  --accent: #24493f;
+  --accent-hover: #1b3a32;
+  --accent-ink: #f6f1e7;
+  --accent-ink-muted: #c9d6cf;
+  --accent-soft: #e4ece6;
+  --warn: #9a3412;
+  --warn-soft: #fbece2;
+  --danger: #a8231a;
+  --danger-soft: #fbe9e7;
+  --skeleton: #ebe5da;
+  --sidebar-bg: #f0ebe2;
+
+  --radius: 14px;
+  --radius-btn: 10px;
+  --radius-badge: 6px;
+
+  --font-sans: "Be Vietnam Pro", sans-serif;
+
+  --fs-hero: 44px;
+  --fs-hero-mobile: 34px;
+  --fs-h1: 28px;
+  --fs-h1-mobile: 24px;
+  --fs-h2: 20px;
+  --fs-count: 32px;
+  --fs-list-item: 17px;
+  --fs-body: 16px;
+  --fs-meta: 14px;
+  --fs-table: 14px;
+  --fs-th: 13px;
+  --fs-mobile-nav: 11.5px;
+
+  --lh-body: 1.55;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-14: 56px;
+
+  --content-max-width: 1120px;
+  --grid-gap: 56px;
+  --sidebar-desktop-w: 256px;
+  --sidebar-tablet-w: 80px;
+  --nav-item-h: 46px;
+  --btn-primary-h: 48px;
+  --btn-secondary-h: 44px;
+  --input-h: 48px;
+  --table-row-h: 52px;
+  --focus-ring: 3px solid var(--accent);
+  --focus-offset: 2px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
