@@ -23,12 +23,157 @@ export const SCREENS = [
   { code: "UI-13", path: "/ui-13", navLabel: "UI-13 Thống kê vận hành", title: "UI-13 Thống kê vận hành", roles: ["STAFF", "ADMIN"] },
 ];
 
+function FeatureItem({ icon, title, desc }) {
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
+      <div
+        style={{
+          width: "38px",
+          height: "38px",
+          borderRadius: "10px",
+          background: "#ffffff",
+          border: "1px solid #d1e5df",
+          color: "#0f766e",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: "16px",
+          fontWeight: 700,
+          flexShrink: 0,
+        }}
+      >
+        {icon}
+      </div>
+      <div>
+        <div style={{ fontWeight: 600, fontSize: "15px", color: "#0f172a", lineHeight: 1.35 }}>
+          {title}
+        </div>
+        <div style={{ fontSize: "13.5px", color: "#64748b", marginTop: "2px", lineHeight: 1.4 }}>
+          {desc}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EyeIcon({ visible }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+      <circle cx="12" cy="12" r="3" />
+      {!visible && <line x1="3" y1="21" x2="21" y2="3" />}
+    </svg>
+  );
+}
+
+function PasswordField({
+  id,
+  name,
+  label,
+  value,
+  error,
+  hint,
+  disabled,
+  showPassword,
+  onToggleShow,
+  onChange,
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <label
+        htmlFor={id}
+        style={{ fontSize: "14px", fontWeight: 500, color: "#0f172a" }}
+      >
+        {label}
+      </label>
+
+      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+        <input
+          id={id}
+          name={name}
+          type={showPassword ? "text" : "password"}
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+          style={{
+            width: "100%",
+            height: "42px",
+            padding: "0 42px 0 12px",
+            borderRadius: "8px",
+            border: error ? "1px solid #dc2626" : "1px solid #cbd5e1",
+            background: disabled ? "#f8fafc" : "#ffffff",
+            color: "#0f172a",
+            fontSize: "14px",
+            outline: "none",
+            boxSizing: "border-box",
+          }}
+        />
+        <button
+          type="button"
+          aria-label={showPassword ? `Ẩn ${label.toLowerCase()}` : `Hiện ${label.toLowerCase()}`}
+          disabled={disabled}
+          onClick={onToggleShow}
+          style={{
+            position: "absolute",
+            right: "10px",
+            top: "50%",
+            transform: "translateY(-50%)",
+            width: "28px",
+            height: "28px",
+            background: "none",
+            border: "none",
+            color: "#64748b",
+            cursor: disabled ? "not-allowed" : "pointer",
+            padding: 0,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <EyeIcon visible={showPassword} />
+        </button>
+      </div>
+
+      {error ? (
+        <div style={{ fontSize: "12.5px", color: "#dc2626" }}>{error}</div>
+      ) : hint ? (
+        <div style={{ fontSize: "12.5px", color: "#64748b" }}>{hint}</div>
+      ) : null}
+    </div>
+  );
+}
+
+const primaryBtnStyle = {
+  width: "100%",
+  height: "44px",
+  borderRadius: "8px",
+  border: "none",
+  background: "#0f766e",
+  color: "#ffffff",
+  fontSize: "15px",
+  fontWeight: 600,
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "8px",
+};
+
 export function Ui01LoginPage({ onLoginSuccess }) {
-  const [step, setStep] = useState("login"); // "login" | "force-change"
+  const [step, setStep] = useState("login");
   const [pendingLogin, setPendingLogin] = useState(null);
 
-  // State UI-01a: Đăng nhập
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState("minhthanh.bn2048");
   const [password, setPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginErrors, setLoginErrors] = useState({});
@@ -36,7 +181,6 @@ export function Ui01LoginPage({ onLoginSuccess }) {
   const [loginNotice, setLoginNotice] = useState("");
   const [submittingLogin, setSubmittingLogin] = useState(false);
 
-  // State UI-01b: Đổi mật khẩu bắt buộc lần đầu
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -143,8 +287,7 @@ export function Ui01LoginPage({ onLoginSuccess }) {
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#f7f9f8" }}>
-      {/* Thanh tiêu đề trên cùng theo Hình 1.2 */}
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#f4f7f6" }}>
       <header
         style={{
           height: "64px",
@@ -183,7 +326,6 @@ export function Ui01LoginPage({ onLoginSuccess }) {
         </div>
       </header>
 
-      {/* Bố cục 2 cột theo Hình 1.2 & 1.3 */}
       <div
         style={{
           flex: 1,
@@ -191,11 +333,10 @@ export function Ui01LoginPage({ onLoginSuccess }) {
           gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
         }}
       >
-        {/* Cột trái: Giới thiệu cổng chăm sóc sau khám */}
         <section
           style={{
-            background: "#e6f2ef",
-            padding: "48px 44px",
+            background: "#e4f1ed",
+            padding: "48px 52px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
@@ -210,54 +351,44 @@ export function Ui01LoginPage({ onLoginSuccess }) {
                 fontSize: "13px",
                 fontWeight: 600,
                 color: "#0f766e",
-                marginBottom: "16px",
+                marginBottom: "14px",
               }}
             >
               <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#0f766e" }} />
               Cổng chăm sóc sau khám
             </div>
 
-            <h1 style={{ fontSize: "30px", lineHeight: 1.25, margin: "0 0 14px", color: "#0f172a" }}>
+            <h1 style={{ fontSize: "32px", lineHeight: 1.25, margin: "0 0 14px", color: "#0f172a" }}>
               Theo dõi lịch tái khám và hướng dẫn chăm sóc tại một nơi
             </h1>
-            <p style={{ fontSize: "15px", lineHeight: 1.6, color: "#475569", margin: "0 0 28px" }}>
+            <p style={{ fontSize: "15px", lineHeight: 1.55, color: "#475569", margin: "0 0 28px" }}>
               Dành cho bệnh nhân, bác sĩ và nhân viên của cơ sở y tế. Tài khoản do cơ sở cấp.
             </p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: "15px", color: "#0f172a" }}>
-                  Lịch tái khám rõ ràng
-                </div>
-                <div style={{ fontSize: "14px", color: "#64748b" }}>
-                  Ngày, giờ, địa điểm và hướng dẫn chuẩn bị
-                </div>
-              </div>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: "15px", color: "#0f172a" }}>
-                  Kế hoạch chăm sóc của bác sĩ
-                </div>
-                <div style={{ fontSize: "14px", color: "#64748b" }}>
-                  Ghi nhận việc đã làm theo từng ngày
-                </div>
-              </div>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: "15px", color: "#0f172a" }}>
-                  Gửi yêu cầu hỗ trợ
-                </div>
-                <div style={{ fontSize: "14px", color: "#64748b" }}>
-                  Theo dõi phản hồi từ nhân viên và bác sĩ
-                </div>
-              </div>
+              <FeatureItem
+                icon="📅"
+                title="Lịch tái khám rõ ràng"
+                desc="Ngày, giờ, địa điểm và hướng dẫn chuẩn bị"
+              />
+              <FeatureItem
+                icon="📋"
+                title="Kế hoạch chăm sóc của bác sĩ"
+                desc="Ghi nhận việc đã làm theo từng ngày"
+              />
+              <FeatureItem
+                icon="💬"
+                title="Gửi yêu cầu hỗ trợ"
+                desc="Theo dõi phản hồi từ nhân viên và bác sĩ"
+              />
             </div>
           </div>
 
           <div style={{ fontSize: "13px", color: "#475569", marginTop: "32px" }}>
-            Thông tin sức khỏe chỉ hiển thị cho người có quyền.
+            ✓ Thông tin sức khỏe chỉ hiển thị cho người có quyền.
           </div>
         </section>
 
-        {/* Cột phải: Thẻ Đăng nhập (UI-01a) hoặc Đổi mật khẩu bắt buộc (UI-01b) */}
         <main
           style={{
             padding: "40px 24px",
@@ -269,7 +400,7 @@ export function Ui01LoginPage({ onLoginSuccess }) {
           <div
             style={{
               width: "100%",
-              maxWidth: "430px",
+              maxWidth: "440px",
               background: "#ffffff",
               border: "1px solid #e2e8e4",
               borderRadius: "16px",
@@ -282,7 +413,7 @@ export function Ui01LoginPage({ onLoginSuccess }) {
                 <h2 style={{ margin: "0 0 6px", fontSize: "24px", color: "#0f172a" }}>
                   Đăng nhập
                 </h2>
-                <p style={{ margin: "0 0 20px", fontSize: "14px", color: "#64748b" }}>
+                <p style={{ margin: "0 0 22px", fontSize: "14px", color: "#64748b" }}>
                   Dùng tài khoản do cơ sở y tế cấp cho bạn.
                 </p>
 
@@ -327,49 +458,35 @@ export function Ui01LoginPage({ onLoginSuccess }) {
                     onChange={(e) => setUsername(e.target.value)}
                   />
 
-                  <div style={{ position: "relative" }}>
-                    <Input
-                      name="password"
-                      label="Mật khẩu"
-                      type={showLoginPassword ? "text" : "password"}
-                      value={password}
-                      error={loginErrors.password}
-                      disabled={submittingLogin}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword((prev) => !prev)}
-                      style={{
-                        position: "absolute",
-                        right: "10px",
-                        top: "34px",
-                        background: "none",
-                        border: "none",
-                        color: "#0f766e",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {showLoginPassword ? "Ẩn" : "Hiện"}
-                    </button>
-                  </div>
-
-                  <Button
-                    type="submit"
-                    variant="primary"
+                  <PasswordField
+                    id="login-password"
+                    name="password"
+                    label="Mật khẩu"
+                    value={password}
+                    error={loginErrors.password}
                     disabled={submittingLogin}
-                    loading={submittingLogin}
+                    showPassword={showLoginPassword}
+                    onToggleShow={() => setShowLoginPassword((prev) => !prev)}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={submittingLogin}
+                    style={{
+                      ...primaryBtnStyle,
+                      opacity: submittingLogin ? 0.7 : 1,
+                    }}
                   >
-                    {submittingLogin ? "Đang đăng nhập..." : "Đăng nhập"}
-                  </Button>
+                    <span>→</span>
+                    <span>{submittingLogin ? "Đang đăng nhập..." : "Đăng nhập"}</span>
+                  </button>
                 </form>
 
                 <div
                   style={{
                     marginTop: "20px",
-                    padding: "14px",
+                    padding: "14px 16px",
                     borderRadius: "10px",
                     background: "#eff6ff",
                     color: "#1e3a8a",
@@ -383,10 +500,6 @@ export function Ui01LoginPage({ onLoginSuccess }) {
                   <div>
                     Vui lòng liên hệ quầy tiếp nhận hoặc gọi 1900 1234. Hệ thống không hỗ trợ tự đăng ký.
                   </div>
-                </div>
-
-                <div style={{ marginTop: "14px", fontSize: "12px", color: "#64748b" }}>
-                  Dữ liệu thử nghiệm (<code>password123</code>): <code>admin01</code>, <code>doctor01</code>, <code>staff01</code>, <code>patient01</code>, <code>locked01</code> — hoặc <code>minhthanh.bn2048</code> (<code>password1234</code>, đổi MK lần đầu).
                 </div>
               </>
             ) : (
@@ -427,106 +540,54 @@ export function Ui01LoginPage({ onLoginSuccess }) {
                   noValidate
                   style={{ display: "flex", flexDirection: "column", gap: "14px" }}
                 >
-                  <div style={{ position: "relative" }}>
-                    <Input
-                      name="currentPassword"
-                      label="Mật khẩu hiện tại"
-                      type={showCurrentPw ? "text" : "password"}
-                      value={currentPassword}
-                      error={pwErrors.currentPassword}
-                      disabled={submittingPw}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrentPw((prev) => !prev)}
-                      style={{
-                        position: "absolute",
-                        right: "10px",
-                        top: "34px",
-                        background: "none",
-                        border: "none",
-                        color: "#0f766e",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {showCurrentPw ? "Ẩn" : "Hiện"}
-                    </button>
-                  </div>
-
-                  <div style={{ position: "relative" }}>
-                    <Input
-                      name="newPassword"
-                      label="Mật khẩu mới"
-                      type={showNewPw ? "text" : "password"}
-                      value={newPassword}
-                      error={pwErrors.newPassword}
-                      disabled={submittingPw}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPw((prev) => !prev)}
-                      style={{
-                        position: "absolute",
-                        right: "10px",
-                        top: "34px",
-                        background: "none",
-                        border: "none",
-                        color: "#0f766e",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {showNewPw ? "Ẩn" : "Hiện"}
-                    </button>
-                    {!pwErrors.newPassword && (
-                      <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
-                        Tối thiểu 10 ký tự.
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ position: "relative" }}>
-                    <Input
-                      name="confirmPassword"
-                      label="Xác nhận mật khẩu mới"
-                      type={showConfirmPw ? "text" : "password"}
-                      value={confirmPassword}
-                      error={pwErrors.confirmPassword}
-                      disabled={submittingPw}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPw((prev) => !prev)}
-                      style={{
-                        position: "absolute",
-                        right: "10px",
-                        top: "34px",
-                        background: "none",
-                        border: "none",
-                        color: "#0f766e",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {showConfirmPw ? "Ẩn" : "Hiện"}
-                    </button>
-                  </div>
-
-                  <Button
-                    type="submit"
-                    variant="primary"
+                  <PasswordField
+                    id="current-password"
+                    name="currentPassword"
+                    label="Mật khẩu hiện tại"
+                    value={currentPassword}
+                    error={pwErrors.currentPassword}
                     disabled={submittingPw}
-                    loading={submittingPw}
+                    showPassword={showCurrentPw}
+                    onToggleShow={() => setShowCurrentPw((prev) => !prev)}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+
+                  <PasswordField
+                    id="new-password"
+                    name="newPassword"
+                    label="Mật khẩu mới"
+                    value={newPassword}
+                    error={pwErrors.newPassword}
+                    hint="Tối thiểu 10 ký tự."
+                    disabled={submittingPw}
+                    showPassword={showNewPw}
+                    onToggleShow={() => setShowNewPw((prev) => !prev)}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+
+                  <PasswordField
+                    id="confirm-password"
+                    name="confirmPassword"
+                    label="Xác nhận mật khẩu mới"
+                    value={confirmPassword}
+                    error={pwErrors.confirmPassword}
+                    disabled={submittingPw}
+                    showPassword={showConfirmPw}
+                    onToggleShow={() => setShowConfirmPw((prev) => !prev)}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={submittingPw}
+                    style={{
+                      ...primaryBtnStyle,
+                      opacity: submittingPw ? 0.7 : 1,
+                    }}
                   >
-                    {submittingPw ? "Đang đổi mật khẩu..." : "Đổi mật khẩu"}
-                  </Button>
+                    <span>✓</span>
+                    <span>{submittingPw ? "Đang đổi mật khẩu..." : "Đổi mật khẩu"}</span>
+                  </button>
                 </form>
 
                 <p style={{ margin: "14px 0 0", textAlign: "center", fontSize: "13px", color: "#64748b" }}>
@@ -1636,6 +1697,11 @@ export function Ui12Page() {
   );
 }
 export const Ui13Page = () => <EmptyScreen title="UI-13 Thống kê vận hành" />;
+
+
+
+
+
 
 
 
