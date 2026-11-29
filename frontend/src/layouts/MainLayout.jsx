@@ -1,4 +1,4 @@
-﻿import { NavLink, Outlet, Link } from "react-router-dom";
+﻿import { NavLink, Outlet } from "react-router-dom";
 import { SCREENS } from "../pages/Pages";
 import "./layout.css";
 
@@ -9,7 +9,8 @@ const ROLE_OPTIONS = [
   { value: "ADMIN", label: "Quản trị viên hệ thống" },
 ];
 
-export function MainLayout({ role, onChangeRole }) {
+export function MainLayout({ currentUser, onLogout, onChangeRole }) {
+  const role = currentUser?.role || "PATIENT";
   const visibleScreens = SCREENS.filter(
     (item) => item.code !== "UI-01" && item.roles.includes(role)
   );
@@ -42,17 +43,27 @@ export function MainLayout({ role, onChangeRole }) {
             </p>
           )}
           <div style={{ fontSize: "14px", fontWeight: 600 }}>
-            Trần Thị Cẩm Giang
+            {currentUser?.fullName || "Người dùng"}
           </div>
           <div style={{ fontSize: "14px", color: "var(--muted)" }} className="tabular-nums">
             Vai trò: {role}
           </div>
-          <Link
-            to="/ui-01"
-            style={{ fontSize: "14px", color: "var(--accent)", fontWeight: 600 }}
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              textAlign: "left",
+              cursor: "pointer",
+              fontSize: "14px",
+              color: "var(--accent)",
+              fontWeight: 600,
+            }}
           >
             Đăng xuất
-          </Link>
+          </button>
         </div>
       </aside>
 
