@@ -91,7 +91,7 @@ Quy ước chung:
 - **Dữ liệu nhận (200):** `{ "planId": "string", "patientId": "string", "status": "DRAFT | ACTIVE | COMPLETED", "items": [ { "id": "string", "title": "string", "schedule": "string", "completed": false } ] }`
 - **Lỗi có thể gặp:** `401` (`UNAUTHORIZED`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
 
-### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-04`)
+### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-09`)
 - **Dữ liệu gửi:** `{ "planId": "string", "effectiveDate": "YYYY-MM-DD" }`
 - **Dữ liệu nhận (200):** `{ "planId": "string", "status": "ACTIVE", "publishedAt": "ISO_DATE" }`
 - **Lỗi có thể gặp:** `400` (`EMPTY_PLAN` / `INVALID_STATE`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
