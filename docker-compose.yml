@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: taman-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: taman
+      POSTGRES_USER: taman
+      POSTGRES_PASSWORD: taman
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    volumes:
+      - taman_pgdata:/var/lib/postgresql/data
+
+volumes:
+  taman_pgdata:
