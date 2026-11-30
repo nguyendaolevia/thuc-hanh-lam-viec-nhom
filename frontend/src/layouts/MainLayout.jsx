@@ -120,7 +120,8 @@ function SidebarIcon({ name }) {
 export function MainLayout({ currentUser, onLogout, onChangeRole }) {
   const role = currentUser?.role || "PATIENT";
   const roleOrder = {
-    STAFF: ["UI-09", "UI-10", "UI-11", "UI-13", "UI-07"],
+    STAFF: ["UI-09", "UI-08", "UI-11", "UI-07"],
+    DOCTOR: ["UI-08", "UI-09", "UI-11", "UI-07"],
   };
   const customOrder = roleOrder[role] || [];
   const visibleScreens = SCREENS
@@ -329,4 +330,5 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
     </div>
   );
 }
+
 
