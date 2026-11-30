@@ -3,7 +3,7 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 SET TIME ZONE 'Asia/Ho_Chi_Minh';
 
 -- ---------------------------------------------------------------------
--- 1. Tài khoản, phiên đăng nhập (YC-01, YC-02, UI-01, UI-12)
+-- 1. Tài khoản (YC-01, YC-02, UI-01, UI-12)
 -- ---------------------------------------------------------------------
 CREATE TABLE khoa_phong (
     khoa_phong_id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -14,7 +14,7 @@ CREATE TABLE khoa_phong (
 CREATE TABLE nguoi_dung (
     nguoi_dung_id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ten_dang_nhap           VARCHAR(50)  NOT NULL,
-    mat_khau_bam            VARCHAR(255) NOT NULL,  -- bcrypt
+    mat_khau                VARCHAR(255) NOT NULL,  -- bcrypt
     ho_ten                  VARCHAR(150) NOT NULL,
     vai_tro                 VARCHAR(10)  NOT NULL
                             CHECK (vai_tro IN ('PATIENT', 'DOCTOR', 'STAFF', 'ADMIN')),
@@ -36,21 +36,6 @@ CREATE TABLE nguoi_dung (
 -- login không phân biệt hoa thường
 CREATE UNIQUE INDEX uq_nguoi_dung_ten_dang_nhap ON nguoi_dung (lower(ten_dang_nhap));
 CREATE INDEX ix_nguoi_dung_vai_tro ON nguoi_dung (vai_tro, dang_hoat_dong);
-
--- lưu session ở server để logout / khóa tài khoản là hủy được ngay, chỉ lưu hash token
-CREATE TABLE phien_dang_nhap (
-    phien_id            UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    nguoi_dung_id       BIGINT       NOT NULL REFERENCES nguoi_dung(nguoi_dung_id),
-    token_bam           VARCHAR(128) NOT NULL UNIQUE,
-    ngay_tao            TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    thoi_diem_het_han   TIMESTAMPTZ  NOT NULL,
-    thoi_diem_thu_hoi   TIMESTAMPTZ,
-    ly_do_thu_hoi       VARCHAR(30)
-                        CHECK (ly_do_thu_hoi IN ('LOGOUT', 'PASSWORD_CHANGED', 'PASSWORD_RESET', 'ACCOUNT_LOCKED', 'EXPIRED')),
-    thong_tin_thiet_bi  VARCHAR(255),
-    dia_chi_ip          INET
-);
-CREATE INDEX ix_phien_dang_nhap_hoat_dong ON phien_dang_nhap (nguoi_dung_id) WHERE thoi_diem_thu_hoi IS NULL;
 
 -- ---------------------------------------------------------------------
 -- 2. Bệnh nhân và phân công bác sĩ (YC-03, UI-08)
