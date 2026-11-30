@@ -2199,7 +2199,7 @@ export function Ui12Page() {
                 cursor: "pointer",
               }}
             >
-              {submittingCreate ? "Đang cấp tài khoản..." : "👤+ Kiểm tra và cấp tài khoản"}
+              {submittingCreate ? "Đang cấp tài khoản..." : "👤Kiểm tra và cấp tài khoản"}
             </button>
 
             <div style={{ fontSize: "12px", color: "#64748b", lineHeight: 1.45 }}>
@@ -2222,6 +2222,7 @@ export function Ui11Page() {
 export function Ui13Page() {
   return <EmptyScreen title="Thống kê vận hành" />;
 }
+
 
 
 
