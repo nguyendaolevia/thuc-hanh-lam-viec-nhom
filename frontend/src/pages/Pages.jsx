@@ -1,12 +1,11 @@
 ﻿import { useState } from "react";
-import { authApi } from "../api";
+import { authApi, patientApi, userApi, api, ROLE_HOME_PATH } from "../api";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { StateBlock } from "../components/StateBlock";
 import { StatusBadge } from "../components/StatusBadge";
 import { Table } from "../components/Table";
-import { api, ROLE_HOME_PATH } from "../api";
 
 export const SCREENS = [
   { code: "UI-01", path: "/ui-01", navLabel: "UI-01 Đăng nhập", title: "UI-01 Đăng nhập", roles: ["PATIENT", "DOCTOR", "STAFF", "ADMIN"] },
@@ -618,413 +617,572 @@ export const Ui06Page = () => <EmptyScreen title="UI-06 Gửi và theo dõi yêu
 export const Ui07Page = () => <EmptyScreen title="UI-07 Thông báo trong hệ thống" />;
 export const Ui08Page = () => <EmptyScreen title="UI-08 Hồ sơ chuyên môn và lập kế hoạch" />;
 export function Ui09Page() {
+  const [currentUserRole, setCurrentUserRole] = useState("STAFF");
   const [patients, setPatients] = useState([]);
+  const [totalPatients, setTotalPatients] = useState(0);
   const [doctors, setDoctors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState("");
-
-  // Tìm kiếm & bộ lọc (khớp Hình 1.11)
   const [searchInput, setSearchInput] = useState("");
   const [doctorFilter, setDoctorFilter] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
-  const [appliedDoctorId, setAppliedDoctorId] = useState("");
+  const [appliedDoctorFilter, setAppliedDoctorFilter] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 5;
+  const limit = 5;
 
-  // Chế độ biểu mẫu bên phải: "edit" | "create"
-  const [formMode, setFormMode] = useState("edit");
+  const [loadingList, setLoadingList] = useState(true);
+  const [listError, setListError] = useState("");
+
   const [selectedPatientId, setSelectedPatientId] = useState("");
-
-  // Trường thông tin hành chính & phân công bác sĩ
-  const [codeInput, setCodeInput] = useState("");
-  const [fullNameInput, setFullNameInput] = useState("");
-  const [birthYearInput, setBirthYearInput] = useState("");
-  const [phoneInput, setPhoneInput] = useState("");
-  const [addressInput, setAddressInput] = useState("");
-  const [assignedDoctorId, setAssignedDoctorId] = useState("");
-  const [assignmentHistory, setAssignmentHistory] = useState(
-    "Phân công bởi Lê Thu Hà lúc 20/10/2026 09:15. Mỗi lần đổi được lưu lịch sử."
+  const [formCode, setFormCode] = useState("");
+  const [formBirthYear, setFormBirthYear] = useState("");
+  const [formFullName, setFormFullName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formAddress, setFormAddress] = useState("");
+  const [formDoctorId, setFormDoctorId] = useState("");
+  const [formNotes, setFormNotes] = useState("");
+  const [assignmentMeta, setAssignmentMeta] = useState(
+    "Phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử."
   );
-
+  const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [formErrors, setFormErrors] = useState({});
-  const [formNotice, setFormNotice] = useState("");
-  const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [savingForm, setSavingForm] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
 
-  function fillFormFromPatient(pat) {
-    if (!pat) return;
-    setFormMode("edit");
-    setSelectedPatientId(pat.id);
-    setCodeInput(pat.code || "");
-    setFullNameInput(pat.fullName || "");
-    const year = pat.dateOfBirth ? String(pat.dateOfBirth).slice(0, 4) : "";
-    setBirthYearInput(year);
-    setPhoneInput(pat.phone || "");
-    setAddressInput(pat.address || "");
-    setAssignedDoctorId(pat.assignedDoctorId || "");
+  function fillFormFromPatient(patient) {
+    if (!patient) {
+      setSelectedPatientId("");
+      setFormCode("");
+      setFormBirthYear("");
+      setFormFullName("");
+      setFormPhone("");
+      setFormAddress("");
+      setFormDoctorId("");
+      setFormNotes("");
+      setFormErrors({});
+      return;
+    }
+    const year = patient.dateOfBirth ? String(patient.dateOfBirth).slice(0, 4) : "";
+    setSelectedPatientId(patient.id);
+    setFormCode(patient.code || "");
+    setFormBirthYear(year);
+    setFormFullName(patient.fullName || "");
+    setFormPhone(patient.phone || "");
+    setFormAddress(patient.address || "");
+    setFormDoctorId(patient.assignedDoctorId || "");
+    setFormNotes(patient.notes || "");
     setFormErrors({});
-    setFormError("");
   }
 
-  function startCreateNewPatient() {
-    setFormMode("create");
-    setSelectedPatientId("");
-    setCodeInput("");
-    setFullNameInput("");
-    setBirthYearInput("");
-    setPhoneInput("");
-    setAddressInput("");
-    setAssignedDoctorId("");
-    setAssignmentHistory("Hồ sơ mới — chọn bác sĩ phụ trách trong đơn vị khi lưu.");
-    setFormErrors({});
-    setFormError("");
-    setFormNotice("");
-  }
-
-  async function loadData(nextPage = page, qVal = appliedQuery, docVal = appliedDoctorId) {
-    setLoading(true);
-    setErrorMsg("");
+  async function loadPatientsAndDoctors(nextPage = page, qVal = appliedQuery, docVal = appliedDoctorFilter, preferredId = "") {
+    setLoadingList(true);
+    setListError("");
     try {
-      const [patRes, docList] = await Promise.all([
+      const [listRes, docRes] = await Promise.all([
         patientApi.list({
           q: qVal,
           doctorId: docVal,
           page: nextPage,
-          limit: 50,
+          limit,
         }),
-        patientApi.getDoctors(),
+        patientApi.getDoctors ? patientApi.getDoctors() : Promise.resolve([]),
       ]);
 
-      const items = patRes?.items || [];
-      setPatients(items);
-      setDoctors(docList || []);
+      const items = Array.isArray(listRes?.items) ? listRes.items : [];
+      const total = typeof listRes?.total === "number" ? listRes.total : items.length;
+      const docList = Array.isArray(docRes) ? docRes : Array.isArray(docRes?.items) ? docRes.items : [];
 
-      if (formMode === "edit") {
-        const current = items.find((p) => p.id === selectedPatientId) || items[0];
-        if (current) {
-          fillFormFromPatient(current);
-        } else {
-          setSelectedPatientId("");
-        }
+      setPatients(items);
+      setTotalPatients(total);
+      setDoctors(docList);
+
+      if (!isCreatingNew && items.length > 0) {
+        const targetId = preferredId || selectedPatientId;
+        const found = items.find((p) => p.id === targetId) || items[0];
+        fillFormFromPatient(found);
+      } else if (!isCreatingNew && items.length === 0) {
+        fillFormFromPatient(null);
       }
     } catch (err) {
-      setErrorMsg(err?.message || "Không thể tải danh sách bệnh nhân");
+      setListError(err?.message || "Không thể tải danh sách bệnh nhân");
+      setPatients([]);
+      setTotalPatients(0);
     } finally {
-      setLoading(false);
+      setLoadingList(false);
     }
   }
 
   useState(() => {
-    loadData(1, "", "");
+    const meFn = authApi?.me || api?.me;
+    if (typeof meFn === "function") {
+      Promise.resolve(meFn())
+        .then((u) => {
+          const r = u?.role || u?.user?.role;
+          if (r) setCurrentUserRole(String(r).toUpperCase());
+        })
+        .catch(() => {});
+    }
+    loadPatientsAndDoctors(1, "", "", "");
   });
 
   function getDoctorName(doctorId) {
-    if (!doctorId) return null;
-    const found = doctors.find((d) => d.id === doctorId);
-    return found ? found.fullName : doctorId;
+    if (!doctorId) return "";
+    const doc = doctors.find((d) => d.id === doctorId);
+    return doc ? doc.fullName : doctorId;
   }
 
   function handleFilterSubmit(e) {
     e.preventDefault();
     const qTrim = searchInput.trim();
+    setIsCreatingNew(false);
     setAppliedQuery(qTrim);
-    setAppliedDoctorId(doctorFilter);
+    setAppliedDoctorFilter(doctorFilter);
     setPage(1);
-    loadData(1, qTrim, doctorFilter);
+    loadPatientsAndDoctors(1, qTrim, doctorFilter, "");
   }
 
-  async function handleSavePatient(e) {
-    e.preventDefault();
+  function handleStartCreate() {
+    setIsCreatingNew(true);
+    setSelectedPatientId("");
+    setFormCode("Tự cấp khi lưu");
+    setFormBirthYear("");
+    setFormFullName("");
+    setFormPhone("");
+    setFormAddress("");
+    setFormDoctorId("");
+    setFormNotes("");
     setFormErrors({});
-    setFormError("");
-    setFormNotice("");
+    setSaveNotice("");
+  }
 
-    const errs = {};
-    if (formMode === "create" && !codeInput.trim()) {
-      errs.code = "Vui lòng nhập mã bệnh nhân";
+  function handleCancelForm() {
+    setIsCreatingNew(false);
+    setSaveNotice("");
+    const current = patients.find((p) => p.id === selectedPatientId) || patients[0] || null;
+    fillFormFromPatient(current);
+  }
+
+  async function handleSaveForm(e) {
+    e.preventDefault();
+    setSaveNotice("");
+    const nextErrors = {};
+    if (!formFullName.trim()) {
+      nextErrors.fullName = "Vui lòng nhập họ và tên";
     }
-    if (!fullNameInput.trim()) {
-      errs.fullName = "Vui lòng nhập họ và tên";
+    if (!formBirthYear.trim() || !/^\d{4}$/.test(formBirthYear.trim())) {
+      nextErrors.birthYear = "Năm sinh gồm 4 chữ số";
     }
-    if (!birthYearInput.trim()) {
-      errs.birthYear = "Vui lòng nhập năm sinh";
+    if (!formPhone.trim()) {
+      nextErrors.phone = "Vui lòng nhập số điện thoại";
     }
-    if (!phoneInput.trim()) {
-      errs.phone = "Vui lòng nhập số điện thoại";
-    }
-    if (!addressInput.trim()) {
-      errs.address = "Vui lòng nhập địa chỉ";
+    if (!formAddress.trim()) {
+      nextErrors.address = "Vui lòng nhập địa chỉ";
     }
 
-    if (Object.keys(errs).length > 0) {
-      setFormErrors(errs);
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
       return;
     }
 
-    setSaving(true);
+    setSavingForm(true);
     try {
-      const dob = `${birthYearInput.trim().slice(0, 4)}-01-01`;
-      if (formMode === "create") {
+      const dob = `${formBirthYear.trim()}-01-01`;
+      if (isCreatingNew) {
         const created = await patientApi.create({
-          fullName: fullNameInput.trim(),
+          fullName: formFullName.trim(),
           dateOfBirth: dob,
-          gender: "MALE",
-          phone: phoneInput.trim(),
-          address: addressInput.trim(),
-          assignedDoctorId: assignedDoctorId || null,
+          gender: "OTHER",
+          phone: formPhone.trim(),
+          address: formAddress.trim(),
+          assignedDoctorId: formDoctorId || null,
         });
-        if (assignedDoctorId) {
-          await patientApi.assignDoctor(created.id, { doctorId: assignedDoctorId });
+        if (created?.id && formDoctorId && patientApi.assignDoctor) {
+          await patientApi.assignDoctor(created.id, { doctorId: formDoctorId });
         }
-        const docLabel = getDoctorName(assignedDoctorId) || "Chưa phân công";
-        setAssignmentHistory(
-          `Tạo hồ sơ lúc ${formatVietnamDateTime(new Date().toISOString())} · Bác sĩ phụ trách: ${docLabel}.`
-        );
-        setFormNotice(`Đã tạo hồ sơ bệnh nhân ${created.fullName} (${created.code}).`);
-        setFormMode("edit");
-        setSelectedPatientId(created.id);
-        await loadData(page, appliedQuery, appliedDoctorId);
-      } else {
+        setIsCreatingNew(false);
+        setAssignmentMeta("Vừa phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.");
+        setSaveNotice("Đã tạo hồ sơ bệnh nhân mới.");
+        await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, created?.id || "");
+      } else if (selectedPatientId) {
         await patientApi.update(selectedPatientId, {
-          fullName: fullNameInput.trim(),
+          fullName: formFullName.trim(),
           dateOfBirth: dob,
-          phone: phoneInput.trim(),
-          address: addressInput.trim(),
+          phone: formPhone.trim(),
+          address: formAddress.trim(),
+          notes: formNotes,
         });
-        await patientApi.assignDoctor(selectedPatientId, {
-          doctorId: assignedDoctorId || null,
-        });
-        const docLabel = getDoctorName(assignedDoctorId) || "Chưa phân công";
-        setAssignmentHistory(
-          `Cập nhật lúc ${formatVietnamDateTime(new Date().toISOString())} · Bác sĩ phụ trách: ${docLabel}.`
-        );
-        setFormNotice(`Đã lưu hồ sơ hành chính và phân công bác sĩ cho ${fullNameInput.trim()}.`);
-        await loadData(page, appliedQuery, appliedDoctorId);
+        if (patientApi.assignDoctor) {
+          await patientApi.assignDoctor(selectedPatientId, {
+            doctorId: formDoctorId || null,
+          });
+        }
+        setAssignmentMeta("Vừa cập nhật phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.");
+        setSaveNotice("Đã lưu thông tin hành chính và phân công bác sĩ.");
+        await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, selectedPatientId);
       }
     } catch (err) {
-      setFormError(err?.message || "Không thể lưu hồ sơ bệnh nhân");
+      setFormErrors({ submit: err?.message || "Không thể lưu hồ sơ" });
     } finally {
-      setSaving(false);
+      setSavingForm(false);
     }
   }
 
-  function handleCancelEdit() {
-    if (formMode === "create") {
-      const first = patients[0];
-      if (first) fillFormFromPatient(first);
-      return;
-    }
-    const current = patients.find((p) => p.id === selectedPatientId);
-    if (current) fillFormFromPatient(current);
-  }
-
-  const totalPages = Math.max(1, Math.ceil(patients.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * pageSize;
-  const visibleRows = patients.slice(startIdx, startIdx + pageSize);
-
-  const columns = [
-    {
-      key: "code",
-      header: "Mã BN",
-      render: (row) => <strong>{row.code}</strong>,
-    },
-    {
-      key: "fullName",
-      header: "Họ tên",
-      render: (row) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{row.fullName}</div>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-            Sinh năm {row.dateOfBirth ? String(row.dateOfBirth).slice(0, 4) : "—"}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "phone",
-      header: "Liên hệ",
-      render: (row) => <span className="tabular-nums">{row.phone}</span>,
-    },
-    {
-      key: "doctor",
-      header: "Bác sĩ phụ trách",
-      render: (row) => {
-        const docName = getDoctorName(row.assignedDoctorId);
-        if (!docName) {
-          return <StatusBadge variant="warning">Chưa phân công</StatusBadge>;
-        }
-        return <span>{docName}</span>;
-      },
-    },
-    {
-      key: "action",
-      header: "",
-      render: (row) => (
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={(e) => {
-            e.stopPropagation();
-            fillFormFromPatient(row);
-          }}
-        >
-          Mở
-        </Button>
-      ),
-    },
-  ];
+  const totalPages = Math.max(1, Math.ceil(totalPatients / limit));
+  const startItem = totalPatients === 0 ? 0 : (page - 1) * limit + 1;
+  const endItem = Math.min(totalPatients, page * limit);
 
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "12px",
+        }}
+      >
         <div>
-          <h1 style={{ margin: "0 0 4px" }}>Bệnh nhân</h1>
-          <p style={{ margin: 0, color: "var(--muted)", fontSize: "14px" }}>
-            Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong đơn vị.
+          <h1 style={{ margin: "0 0 4px", fontSize: "24px", color: "#0f172a" }}>Bệnh nhân</h1>
+          <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
+            Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong Khoa Tim mạch.
           </p>
         </div>
-        <Button type="button" variant="primary" onClick={startCreateNewPatient}>
-          + Tạo hồ sơ mới
-        </Button>
+
+        {currentUserRole !== "DOCTOR" && (
+          <button
+            type="button"
+            onClick={handleStartCreate}
+            style={{
+              height: "38px",
+              padding: "0 16px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#0f766e",
+              color: "#ffffff",
+              fontSize: "14px",
+              fontWeight: 600,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+            }}
+          >
+            <span>+</span>
+            <span>Tạo hồ sơ mới</span>
+          </button>
+        )}
       </div>
 
-      {/* Thanh tìm kiếm và lọc */}
       <form
         onSubmit={handleFilterSubmit}
         style={{
-          background: "var(--surface, #fff)",
-          border: "1px solid var(--border, #e2e8e4)",
+          background: "#ffffff",
+          border: "1px solid #e2e8e4",
           borderRadius: "12px",
-          padding: "16px",
+          padding: "16px 18px",
           display: "grid",
-          gridTemplateColumns: "1fr 220px auto",
-          gap: "12px",
+          gridTemplateColumns: "1.6fr 1fr auto",
+          gap: "14px",
           alignItems: "end",
         }}
       >
-        <Input
-          name="patientSearch"
-          label="Tìm bệnh nhân"
-          placeholder="Nhập mã BN hoặc họ tên..."
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
         <div>
-          <label style={{ display: "block", fontSize: "13px", fontWeight: 500, marginBottom: "6px" }}>
+          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
+            Tìm bệnh nhân
+          </label>
+          <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+            <span
+              style={{
+                position: "absolute",
+                left: "11px",
+                color: "#94a3b8",
+                fontSize: "14px",
+                pointerEvents: "none",
+              }}
+            >
+              🔍
+            </span>
+            <input
+              type="text"
+              placeholder="Nhập mã BN hoặc họ tên..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              style={{
+                width: "100%",
+                height: "38px",
+                padding: "0 12px 0 34px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                fontSize: "14px",
+                boxSizing: "border-box",
+              }}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
             Bác sĩ phụ trách
           </label>
           <select
             value={doctorFilter}
             onChange={(e) => setDoctorFilter(e.target.value)}
-            style={{ width: "100%", height: "38px", borderRadius: "8px", border: "1px solid #cbd5e1", padding: "0 10px" }}
+            style={{
+              width: "100%",
+              height: "38px",
+              padding: "0 10px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              background: "#ffffff",
+              fontSize: "14px",
+            }}
           >
             <option value="">Tất cả bác sĩ trong khoa</option>
-            {doctors.map((doc) => (
-              <option key={doc.id} value={doc.id}>
-                {doc.fullName}
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.fullName}
               </option>
             ))}
           </select>
         </div>
-        <Button type="submit" variant="secondary">
+
+        <button
+          type="submit"
+          style={{
+            height: "38px",
+            padding: "0 16px",
+            borderRadius: "8px",
+            border: "1px solid #cbd5e1",
+            background: "#ffffff",
+            color: "#0f172a",
+            fontSize: "14px",
+            fontWeight: 500,
+            cursor: "pointer",
+          }}
+        >
           Lọc danh sách
-        </Button>
+        </button>
       </form>
 
-      {/* Bố cục 2 cột: Danh sách bệnh nhân & Thông tin hành chính */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-          gap: "20px",
+          gridTemplateColumns: "1.45fr 1fr",
+          gap: "18px",
           alignItems: "start",
         }}
       >
         <div
           style={{
-            background: "var(--surface, #fff)",
-            border: "1px solid var(--border, #e2e8e4)",
-            borderRadius: "12px",
-            padding: "16px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ margin: 0, fontSize: "16px" }}>Danh sách bệnh nhân</h2>
-            <span style={{ fontSize: "13px", color: "var(--muted)" }} className="tabular-nums">
-              {patients.length} hồ sơ · trang {safePage}/{totalPages}
-            </span>
-          </div>
-
-          {loading ? (
-            <StateBlock status="loading" loadingMessage="Đang tải danh sách bệnh nhân..." />
-          ) : errorMsg ? (
-            <StateBlock status="error" errorTitle="Lỗi tải danh sách" errorMessage={errorMsg} />
-          ) : visibleRows.length === 0 ? (
-            <StateBlock status="empty" emptyTitle="Không tìm thấy bệnh nhân phù hợp" />
-          ) : (
-            <Table
-              columns={columns}
-              data={visibleRows}
-              rowKey="id"
-              onRowClick={(row) => fillFormFromPatient(row)}
-            />
-          )}
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "4px" }}>
-            <span style={{ fontSize: "12px", color: "var(--muted)" }} className="tabular-nums">
-              Hiển thị {visibleRows.length} trên {patients.length} hồ sơ
-            </span>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={safePage <= 1 || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                &lt; Trước
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={safePage >= totalPages || loading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Sau &gt;
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Biểu mẫu Thông tin hành chính & Phân công bác sĩ */}
-        <div
-          style={{
-            background: "var(--surface, #fff)",
-            border: "1px solid var(--border, #e2e8e4)",
+            background: "#ffffff",
+            border: "1px solid #e2e8e4",
             borderRadius: "12px",
             padding: "18px",
           }}
         >
-          <h2 style={{ margin: "0 0 4px", fontSize: "16px" }}>Thông tin hành chính</h2>
-          <p style={{ margin: "0 0 14px", fontSize: "13px", color: "var(--muted)" }}>
-            {formMode === "create"
-              ? "Tạo hồ sơ bệnh nhân mới"
-              : `Đang xem hồ sơ ${codeInput || ""}`}
-          </p>
+          <div style={{ marginBottom: "14px" }}>
+            <h2 style={{ margin: "0 0 2px", fontSize: "17px", color: "#0f172a" }}>
+              Danh sách bệnh nhân
+            </h2>
+            <div style={{ fontSize: "13px", color: "#64748b" }}>
+              {totalPatients} hồ sơ · trang {page}/{totalPages} · phân trang theo quyền
+            </div>
+          </div>
 
-          {formError && (
-            <div style={{ marginBottom: "12px" }}>
-              <StateBlock status="error" errorTitle="Lỗi lưu hồ sơ" errorMessage={formError} />
+          {loadingList ? (
+            <StateBlock status="loading" loadingMessage="Đang tải danh sách bệnh nhân..." />
+          ) : listError ? (
+            <StateBlock
+              status="error"
+              errorTitle="Lỗi tải danh sách"
+              errorMessage={listError}
+              onRetry={() => loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, selectedPatientId)}
+            />
+          ) : patients.length === 0 ? (
+            <StateBlock status="empty" emptyTitle="Chưa có hồ sơ bệnh nhân phù hợp" />
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13.5px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #e2e8e4", color: "#64748b", textAlign: "left" }}>
+                    <th style={{ padding: "10px 8px", fontWeight: 600 }}>Mã BN</th>
+                    <th style={{ padding: "10px 8px", fontWeight: 600 }}>Họ tên</th>
+                    <th style={{ padding: "10px 8px", fontWeight: 600 }}>Liên hệ</th>
+                    <th style={{ padding: "10px 8px", fontWeight: 600 }}>Bác sĩ phụ trách</th>
+                    <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patients.map((p) => {
+                    const isSelected = !isCreatingNew && p.id === selectedPatientId;
+                    const birthYear = p.dateOfBirth ? String(p.dateOfBirth).slice(0, 4) : "";
+                    const docName = getDoctorName(p.assignedDoctorId);
+
+                    return (
+                      <tr
+                        key={p.id}
+                        style={{
+                          background: isSelected ? "#eef7f4" : "transparent",
+                          borderBottom: "1px solid #f1f5f9",
+                        }}
+                      >
+                        <td style={{ padding: "12px 8px", fontWeight: 600, color: "#0f172a", whiteSpace: "nowrap" }}>
+                          {p.code}
+                        </td>
+                        <td style={{ padding: "12px 8px" }}>
+                          <div style={{ fontWeight: 600, color: "#0f172a" }}>{p.fullName}</div>
+                          {birthYear && (
+                            <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                              Sinh năm {birthYear}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: "12px 8px", color: "#334155", whiteSpace: "nowrap" }}>
+                          {p.phone}
+                        </td>
+                        <td style={{ padding: "12px 8px" }}>
+                          {docName ? (
+                            <span style={{ color: "#0f172a" }}>{docName}</span>
+                          ) : (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                padding: "3px 10px",
+                                borderRadius: "999px",
+                                background: "#fef3c7",
+                                color: "#b45309",
+                                fontSize: "12px",
+                                fontWeight: 600,
+                              }}
+                            >
+                              • Chưa phân công
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: "12px 8px", textAlign: "right" }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCreatingNew(false);
+                              setSaveNotice("");
+                              fillFormFromPatient(p);
+                            }}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#0f766e",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              fontSize: "13px",
+                            }}
+                          >
+                            Mở
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-          {formNotice && (
+
+          <div
+            style={{
+              marginTop: "14px",
+              paddingTop: "12px",
+              borderTop: "1px solid #f1f5f9",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              fontSize: "13px",
+              color: "#64748b",
+            }}
+          >
+            <div>
+              Hiển thị {startItem}–{endItem} trên {totalPatients} hồ sơ
+            </div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => {
+                  const next = page - 1;
+                  setPage(next);
+                  loadPatientsAndDoctors(next, appliedQuery, appliedDoctorFilter, selectedPatientId);
+                }}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  background: "#ffffff",
+                  color: page <= 1 ? "#94a3b8" : "#0f172a",
+                  cursor: page <= 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                {'< Trước'}
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => {
+                  const next = page + 1;
+                  setPage(next);
+                  loadPatientsAndDoctors(next, appliedQuery, appliedDoctorFilter, selectedPatientId);
+                }}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  background: "#ffffff",
+                  color: page >= totalPages ? "#94a3b8" : "#0f172a",
+                  cursor: page >= totalPages ? "not-allowed" : "pointer",
+                }}
+              >
+                {'Sau >'}
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: "12px",
+              padding: "10px 12px",
+              borderRadius: "8px",
+              background: "#f8fafc",
+              color: "#64748b",
+              fontSize: "12.5px",
+            }}
+          >
+            ⓘ Bác sĩ đăng nhập chỉ thấy bệnh nhân được giao và mở hồ sơ chuyên môn (UI-09), không thấy biểu mẫu hành chính.
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1px solid #e2e8e4",
+            borderRadius: "12px",
+            padding: "18px",
+          }}
+        >
+          <h2 style={{ margin: "0 0 2px", fontSize: "17px", color: "#0f172a" }}>
+            Thông tin hành chính
+          </h2>
+          <div style={{ fontSize: "13px", color: "#64748b", marginBottom: "16px" }}>
+            {isCreatingNew
+              ? "Tạo hồ sơ bệnh nhân mới"
+              : formCode
+                ? `Đang xem hồ sơ ${formCode}`
+                : "Chọn một hồ sơ bệnh nhân để xem"}
+          </div>
+
+          {saveNotice && (
             <div
-              role="status"
               style={{
-                marginBottom: "12px",
+                marginBottom: "14px",
                 padding: "10px 12px",
                 borderRadius: "8px",
                 background: "#ecfdf5",
@@ -1032,143 +1190,205 @@ export function Ui09Page() {
                 fontSize: "13px",
               }}
             >
-              {formNotice}
+              {saveNotice}
             </div>
           )}
 
-          <form onSubmit={handleSavePatient} noValidate style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "10px" }}>
+          {formErrors.submit && (
+            <div style={{ marginBottom: "14px" }}>
+              <StateBlock status="error" errorTitle="Lỗi lưu hồ sơ" errorMessage={formErrors.submit} />
+            </div>
+          )}
+
+          {currentUserRole === "DOCTOR" ? (
+            <div
+              style={{
+                padding: "12px",
+                borderRadius: "8px",
+                background: "#f8fafc",
+                color: "#475569",
+                fontSize: "13px",
+              }}
+            >
+              Hồ sơ {formCode || ""} · {formFullName || ""} ({formBirthYear || ""}). Vai trò Bác sĩ chỉ xem hồ sơ được giao và mở hồ sơ chuyên môn, không chỉnh sửa biểu mẫu hành chính.
+            </div>
+          ) : (
+            <form onSubmit={handleSaveForm} noValidate style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "12px" }}>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
+                    <label style={{ fontWeight: 600, color: "#0f172a" }}>Mã bệnh nhân</label>
+                    <span style={{ color: "#94a3b8", fontSize: "12px" }}>Duy nhất</span>
+                  </div>
+                  <input
+                    type="text"
+                    readOnly
+                    value={formCode}
+                    style={{
+                      width: "100%",
+                      height: "38px",
+                      padding: "0 12px",
+                      borderRadius: "8px",
+                      border: "1px solid #e2e8e4",
+                      background: "#f8fafc",
+                      color: "#334155",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
+                    Năm sinh
+                  </label>
+                  <input
+                    type="text"
+                    value={formBirthYear}
+                    onChange={(e) => setFormBirthYear(e.target.value)}
+                    style={{
+                      width: "100%",
+                      height: "38px",
+                      padding: "0 12px",
+                      borderRadius: "8px",
+                      border: formErrors.birthYear ? "1px solid #dc2626" : "1px solid #cbd5e1",
+                      fontSize: "14px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                  {formErrors.birthYear && (
+                    <div style={{ fontSize: "12px", color: "#dc2626", marginTop: "4px" }}>{formErrors.birthYear}</div>
+                  )}
+                </div>
+              </div>
+
               <Input
-                name="patientCode"
-                label="Mã bệnh nhân"
-                placeholder="BN-2048"
-                value={codeInput}
-                error={formErrors.code}
-                disabled={formMode === "edit" || saving}
-                onChange={(e) => setCodeInput(e.target.value)}
+                name="fullName"
+                label="Họ và tên"
+                value={formFullName}
+                error={formErrors.fullName}
+                disabled={savingForm}
+                onChange={(e) => setFormFullName(e.target.value)}
               />
+
               <Input
-                name="birthYear"
-                label="Năm sinh"
-                placeholder="1990"
-                value={birthYearInput}
-                error={formErrors.birthYear}
-                disabled={saving}
-                onChange={(e) => setBirthYearInput(e.target.value)}
+                name="phone"
+                label="Số điện thoại"
+                value={formPhone}
+                error={formErrors.phone}
+                disabled={savingForm}
+                onChange={(e) => setFormPhone(e.target.value)}
               />
-            </div>
 
-            <Input
-              name="fullName"
-              label="Họ và tên"
-              value={fullNameInput}
-              error={formErrors.fullName}
-              disabled={saving}
-              onChange={(e) => setFullNameInput(e.target.value)}
-            />
+              <Input
+                name="address"
+                label="Địa chỉ"
+                value={formAddress}
+                error={formErrors.address}
+                disabled={savingForm}
+                onChange={(e) => setFormAddress(e.target.value)}
+              />
 
-            <Input
-              name="phone"
-              label="Số điện thoại"
-              value={phoneInput}
-              error={formErrors.phone}
-              disabled={saving}
-              onChange={(e) => setPhoneInput(e.target.value)}
-            />
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
+                  <label style={{ fontWeight: 600, color: "#0f172a" }}>Bác sĩ phụ trách</label>
+                  <span style={{ color: "#94a3b8", fontSize: "12px" }}>Trong đơn vị</span>
+                </div>
+                <select
+                  value={formDoctorId}
+                  disabled={savingForm}
+                  onChange={(e) => setFormDoctorId(e.target.value)}
+                  style={{
+                    width: "100%",
+                    height: "38px",
+                    padding: "0 10px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    fontSize: "14px",
+                  }}
+                >
+                  <option value="">Chưa phân công</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <Input
-              name="address"
-              label="Địa chỉ"
-              value={addressInput}
-              error={formErrors.address}
-              disabled={saving}
-              onChange={(e) => setAddressInput(e.target.value)}
-            />
+              <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                ↻ {assignmentMeta}
+              </div>
 
-            <div>
-              <label style={{ display: "block", fontSize: "13px", fontWeight: 500, marginBottom: "6px" }}>
-                Bác sĩ phụ trách (Trong đơn vị)
-              </label>
-              <select
-                value={assignedDoctorId}
-                disabled={saving}
-                onChange={(e) => setAssignedDoctorId(e.target.value)}
-                style={{ width: "100%", height: "38px", borderRadius: "8px", border: "1px solid #cbd5e1", padding: "0 10px" }}
-              >
-                <option value="">-- Chưa phân công --</option>
-                {doctors.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-              {assignmentHistory}
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "6px" }}>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={saving}
-                onClick={handleCancelEdit}
-              >
-                Hủy
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={saving}
-                loading={saving}
-              >
-                {saving ? "Đang lưu..." : "Lưu hồ sơ"}
-              </Button>
-            </div>
-          </form>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingTop: "6px" }}>
+                <button
+                  type="button"
+                  disabled={savingForm}
+                  onClick={handleCancelForm}
+                  style={{
+                    height: "38px",
+                    padding: "0 16px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#334155",
+                    fontSize: "14px",
+                    fontWeight: 500,
+                    cursor: "pointer",
+                  }}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingForm}
+                  style={{
+                    height: "38px",
+                    padding: "0 16px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#0f766e",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {savingForm ? "Đang lưu..." : "✓ Lưu hồ sơ"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
-export const Ui10Page = () => <EmptyScreen title="UI-10 Điều phối lịch và duyệt đổi lịch" />;
-export const Ui11Page = () => <EmptyScreen title="UI-11 Tiếp nhận và phản hồi yêu cầu" />;
-const ROLE_LABELS = {
-  PATIENT: "Bệnh nhân",
-  DOCTOR: "Bác sĩ",
-  STAFF: "Nhân viên y tế",
-  ADMIN: "Quản trị viên",
-};
-
-const ELIGIBLE_PROFILES = {
-  "BN-2071": { code: "BN-2071", fullName: "Nguyễn Ngọc Quỳnh", defaultRole: "PATIENT", linked: false },
-  "BN-2088": { code: "BN-2088", fullName: "Phạm Minh Tuấn", defaultRole: "PATIENT", linked: false },
-  "NV-0140": { code: "NV-0140", fullName: "BS. Đặng Quốc Bảo", defaultRole: "DOCTOR", linked: false },
-  "NV-0225": { code: "NV-0225", fullName: "Trần Thị Lan Anh", defaultRole: "STAFF", linked: false },
-};
 
 export function Ui12Page() {
   const [accounts, setAccounts] = useState([]);
-  const [loadingList, setLoadingList] = useState(true);
-  const [listError, setListError] = useState("");
-
+  const [totalAccounts, setTotalAccounts] = useState(0);
   const [keyword, setKeyword] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 6;
 
-  const [selectedId, setSelectedId] = useState("");
+  const [loadingList, setLoadingList] = useState(true);
+  const [listError, setListError] = useState("");
+
+  const [selectedAccountId, setSelectedAccountId] = useState("");
   const [actionReason, setActionReason] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
-  const [tempPasswordInfo, setTempPasswordInfo] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
 
   const [newUsername, setNewUsername] = useState("");
   const [newRole, setNewRole] = useState("PATIENT");
   const [profileCode, setProfileCode] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [forceChangeFirstLogin, setForceChangeFirstLogin] = useState(true);
+  const [forceFirstChange, setForceFirstChange] = useState(true);
   const [createErrors, setCreateErrors] = useState({});
   const [createErrorMsg, setCreateErrorMsg] = useState("");
   const [createSuccessMsg, setCreateSuccessMsg] = useState("");
@@ -1177,62 +1397,92 @@ export function Ui12Page() {
   const [auditLogs, setAuditLogs] = useState([
     {
       id: "log-1",
-      time: "28/10 09:32",
+      timeText: "28/10 09:32",
       actor: "Lê Thu Hà",
-      action: "Cấp ngocquynh.bn2071 (Vai trò Bệnh nhân · BN-2071)",
+      actionTitle: "Cấp ngocquynh.bn2071",
+      actionSub: "Vai trò Bệnh nhân · BN-2071",
       reason: "Bệnh nhân mới",
     },
     {
       id: "log-2",
-      time: "27/10 16:10",
+      timeText: "27/10 16:10",
       actor: "Lê Thu Hà",
-      action: "Khóa vanphuc.bn2051 (Thu hồi phiên đang mở)",
+      actionTitle: "Khóa vanphuc.bn2051",
+      actionSub: "Thu hồi phiên đang mở",
       reason: "Người bệnh yêu cầu",
+    },
+    {
+      id: "log-3",
+      timeText: "25/10 08:05",
+      actor: "Lê Thu Hà",
+      actionTitle: "Đặt lại mật khẩu lethimai",
+      actionSub: "Buộc đổi ở lần đăng nhập sau",
+      reason: "Quên mật khẩu",
     },
   ]);
 
-  const normalizedCode = profileCode.trim().toUpperCase();
-  const matchedProfile = ELIGIBLE_PROFILES[normalizedCode] || null;
+  const roleLabels = {
+    PATIENT: "Bệnh nhân",
+    DOCTOR: "Bác sĩ",
+    STAFF: "Nhân viên y tế",
+    ADMIN: "Quản trị viên",
+  };
 
-  async function loadAccounts(overrides = {}) {
+  async function loadAccounts(nextPage = page, preferredId = "") {
     setLoadingList(true);
     setListError("");
     try {
+      const isActiveParam =
+        statusFilter === "ACTIVE" ? true : statusFilter === "LOCKED" ? false : "";
       const res = await userApi.list({
-        keyword: overrides.keyword ?? keyword,
-        role: overrides.role ?? roleFilter,
-        isActive: overrides.isActive ?? statusFilter,
-        page: 1,
-        limit: 50,
+        role: roleFilter,
+        keyword: keyword.trim(),
+        isActive: isActiveParam,
+        page: nextPage,
+        limit,
       });
-      const items = res?.items || [];
+
+      const items = Array.isArray(res?.items) ? res.items : [];
+      const total = typeof res?.total === "number" ? res.total : items.length;
+
       setAccounts(items);
-      if (items.length > 0 && !items.some((u) => u.id === selectedId)) {
-        setSelectedId(items[0].id);
-      } else if (items.length === 0) {
-        setSelectedId("");
+      setTotalAccounts(total);
+
+      if (items.length > 0) {
+        const targetId = preferredId || selectedAccountId;
+        const found = items.find((a) => a.id === targetId) || items[0];
+        setSelectedAccountId(found.id);
+      } else {
+        setSelectedAccountId("");
       }
     } catch (err) {
       setListError(err?.message || "Không thể tải danh sách tài khoản");
+      setAccounts([]);
+      setTotalAccounts(0);
     } finally {
       setLoadingList(false);
     }
   }
 
   useState(() => {
-    loadAccounts();
+    loadAccounts(1, "");
   });
 
-  const selectedAccount = accounts.find((u) => u.id === selectedId) || null;
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || null;
 
-  function appendAuditLog(actionText, reasonText) {
-    const nowLabel = formatVietnamDateTime(new Date().toISOString()) || "Vừa xong";
+  function appendAuditLog(actionTitle, actionSub, reasonText) {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const hh = String(now.getHours()).padStart(2, "0");
+    const min = String(now.getMinutes()).padStart(2, "0");
     setAuditLogs((prev) => [
       {
         id: `log-${Date.now()}`,
-        time: nowLabel,
-        actor: "Quản trị viên hiện tại",
-        action: actionText,
+        timeText: `${dd}/${mm} ${hh}:${min}`,
+        actor: "Lê Thu Hà",
+        actionTitle,
+        actionSub,
         reason: reasonText,
       },
       ...prev,
@@ -1240,40 +1490,33 @@ export function Ui12Page() {
   }
 
   async function handleToggleLock() {
+    if (!selectedAccount) return;
     setActionError("");
     setActionSuccess("");
-    setTempPasswordInfo("");
-
-    if (!selectedAccount) {
-      setActionError("Vui lòng chọn một tài khoản trong danh sách");
-      return;
-    }
     if (!actionReason.trim()) {
-      setActionError("Vui lòng nhập lý do thao tác (bắt buộc)");
-      return;
-    }
-
-    const nextActive = !selectedAccount.isActive;
-    const activeAdmins = accounts.filter((u) => u.role === "ADMIN" && u.isActive);
-    if (!nextActive && selectedAccount.role === "ADMIN" && activeAdmins.length <= 1) {
-      setActionError("Không thể khóa tài khoản Quản trị viên đang hoạt động cuối cùng");
+      setActionError("Vui lòng nhập lý do thao tác (bắt buộc).");
       return;
     }
 
     setSubmittingAction(true);
     try {
+      const nextActive = !selectedAccount.isActive;
       await userApi.updateStatus(selectedAccount.id, {
         isActive: nextActive,
         reason: actionReason.trim(),
       });
-      const verb = nextActive ? "Mở khóa" : "Khóa";
-      setActionSuccess(`${verb} tài khoản ${selectedAccount.username} thành công.`);
       appendAuditLog(
-        `${verb} ${selectedAccount.username} (Thu hồi phiên cũ)`,
+        `${nextActive ? "Mở khóa" : "Khóa"} ${selectedAccount.username}`,
+        nextActive ? "Khôi phục quyền đăng nhập" : "Thu hồi phiên đang mở",
         actionReason.trim()
       );
+      setActionSuccess(
+        nextActive
+          ? `Đã mở khóa tài khoản ${selectedAccount.username} và thu hồi phiên cũ.`
+          : `Đã khóa tài khoản ${selectedAccount.username} và thu hồi phiên cũ.`
+      );
       setActionReason("");
-      await loadAccounts();
+      await loadAccounts(page, selectedAccount.id);
     } catch (err) {
       setActionError(err?.message || "Không thể cập nhật trạng thái tài khoản");
     } finally {
@@ -1282,32 +1525,28 @@ export function Ui12Page() {
   }
 
   async function handleResetPassword() {
+    if (!selectedAccount) return;
     setActionError("");
     setActionSuccess("");
-    setTempPasswordInfo("");
-
-    if (!selectedAccount) {
-      setActionError("Vui lòng chọn một tài khoản trong danh sách");
-      return;
-    }
     if (!actionReason.trim()) {
-      setActionError("Vui lòng nhập lý do thao tác trước khi đặt lại mật khẩu");
+      setActionError("Vui lòng nhập lý do thao tác (bắt buộc).");
       return;
     }
 
     setSubmittingAction(true);
     try {
-      const tempPass = `TamAn#${Math.floor(100000 + Math.random() * 900000)}`;
+      const tempPass = "TamAn@2026";
       await userApi.resetPassword(selectedAccount.id, { newPassword: tempPass });
-      setTempPasswordInfo(
-        `Mật khẩu tạm dùng một lần cho ${selectedAccount.username} (chỉ hiển thị một lần, không lưu vào nhật ký): ${tempPass}`
-      );
-      setActionSuccess(`Đã đặt lại mật khẩu cho ${selectedAccount.username} và thu hồi phiên cũ.`);
       appendAuditLog(
-        `Đặt lại mật khẩu ${selectedAccount.username} (Bắt buộc đổi ở lần đăng nhập sau)`,
+        `Đặt lại mật khẩu ${selectedAccount.username}`,
+        "Buộc đổi ở lần đăng nhập sau",
         actionReason.trim()
       );
+      setActionSuccess(
+        `Đã cấp mật khẩu tạm một lần cho ${selectedAccount.username}: ${tempPass} (buộc đổi ở lần đăng nhập sau).`
+      );
       setActionReason("");
+      await loadAccounts(page, selectedAccount.id);
     } catch (err) {
       setActionError(err?.message || "Không thể đặt lại mật khẩu");
     } finally {
@@ -1317,90 +1556,60 @@ export function Ui12Page() {
 
   async function handleCreateAccount(e) {
     e.preventDefault();
-    setCreateErrors({});
     setCreateErrorMsg("");
     setCreateSuccessMsg("");
+    const nextErrors = {};
+    if (!newUsername.trim()) {
+      nextErrors.username = "Vui lòng nhập tên đăng nhập";
+    }
+    if (!profileCode.trim()) {
+      nextErrors.profileCode = "Vui lòng nhập mã hồ sơ đã có";
+    }
 
-    const errs = {};
-    if (!newUsername.trim()) errs.username = "Vui lòng nhập tên đăng nhập";
-    if (!profileCode.trim()) errs.profileCode = "Vui lòng nhập mã hồ sơ đã có";
-    if (!contactPhone.trim()) errs.contactPhone = "Vui lòng nhập số điện thoại liên hệ";
-
-    if (Object.keys(errs).length > 0) {
-      setCreateErrors(errs);
+    if (Object.keys(nextErrors).length > 0) {
+      setCreateErrors(nextErrors);
       return;
     }
 
     setSubmittingCreate(true);
     try {
-      const initialPass = "TamAn@2026";
+      const tempPassword = "TamAn@2026";
       const created = await userApi.create({
         username: newUsername.trim(),
-        password: initialPass,
-        fullName: matchedProfile?.fullName || `${newUsername.trim()} (${normalizedCode})`,
+        password: tempPassword,
+        fullName: profileCode.trim(),
         role: newRole,
       });
-
-      const firstLoginNote = forceChangeFirstLogin
-        ? "Bắt buộc đổi mật khẩu lần đầu"
-        : "Không ép đổi mật khẩu lần đầu";
-      setCreateSuccessMsg(
-        `Đã cấp tài khoản ${created.username} (${ROLE_LABELS[created.role] || created.role}) gắn hồ sơ ${normalizedCode}. Mật khẩu khởi tạo tạm: ${initialPass} · ${firstLoginNote}.`
-      );
       appendAuditLog(
-        `Cấp ${created.username} (Vai trò ${ROLE_LABELS[created.role] || created.role} · ${normalizedCode})`,
-        `Hồ sơ ${normalizedCode} · SĐT ${contactPhone.trim()}`
+        `Cấp ${newUsername.trim()}`,
+        `Vai trò ${roleLabels[newRole] || newRole} · ${profileCode.trim()}`,
+        "Cấp tài khoản gắn hồ sơ"
+      );
+      setCreateSuccessMsg(
+        `Đã cấp tài khoản ${newUsername.trim()} (mật khẩu tạm chỉ hiển thị một lần: ${tempPassword}).`
       );
       setNewUsername("");
       setProfileCode("");
       setContactPhone("");
-      await loadAccounts();
+      setCreateErrors({});
+      await loadAccounts(1, created?.id || "");
     } catch (err) {
-      setCreateErrorMsg(err?.message || "Không thể cấp tài khoản mới");
+      setCreateErrorMsg(err?.message || "Không thể cấp tài khoản");
     } finally {
       setSubmittingCreate(false);
     }
   }
 
-  const accountColumns = [
-    {
-      key: "username",
-      header: "Tên đăng nhập",
-      render: (row) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{row.username}</div>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>{row.fullName}</div>
-        </div>
-      ),
-    },
-    {
-      key: "role",
-      header: "Vai trò",
-      render: (row) => ROLE_LABELS[row.role] || row.role,
-    },
-    {
-      key: "status",
-      header: "Trạng thái",
-      render: (row) => (
-        <StatusBadge variant={row.isActive ? "success" : "danger"}>
-          {row.isActive ? "Hoạt động" : "Đã khóa"}
-        </StatusBadge>
-      ),
-    },
-  ];
-
-  const logColumns = [
-    { key: "time", header: "Thời điểm" },
-    { key: "actor", header: "Người thực hiện" },
-    { key: "action", header: "Hành động" },
-    { key: "reason", header: "Lý do" },
-  ];
+  const totalPages = Math.max(1, Math.ceil(totalAccounts / limit));
+  const startItem = totalAccounts === 0 ? 0 : (page - 1) * limit + 1;
+  const endItem = Math.min(totalAccounts, page * limit);
+  const matchedProfileCode = profileCode.trim();
 
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
       <div>
-        <h1 style={{ margin: "0 0 6px" }}>Quản trị tài khoản</h1>
-        <p style={{ margin: 0, color: "var(--muted)", fontSize: "14px" }}>
+        <h1 style={{ margin: "0 0 4px", fontSize: "24px", color: "#0f172a" }}>Quản trị tài khoản</h1>
+        <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
           Cấp tài khoản, gắn hồ sơ đã có và quản lý trạng thái. Màn hình này không hiển thị nội dung chuyên môn.
         </p>
       </div>
@@ -1408,186 +1617,458 @@ export function Ui12Page() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-          gap: "20px",
+          gridTemplateColumns: "1.45fr 1fr",
+          gap: "18px",
           alignItems: "start",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
           <div
             style={{
-              background: "var(--surface, #fff)",
-              border: "1px solid var(--border, #e2e8e4)",
+              background: "#ffffff",
+              border: "1px solid #e2e8e4",
               borderRadius: "12px",
-              padding: "16px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "12px",
+              padding: "18px",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ margin: 0, fontSize: "16px" }}>Danh sách tài khoản</h2>
-              <span style={{ fontSize: "13px", color: "var(--muted)" }} className="tabular-nums">
-                {accounts.length} tài khoản
-              </span>
+            <div style={{ marginBottom: "14px" }}>
+              <h2 style={{ margin: "0 0 2px", fontSize: "17px", color: "#0f172a" }}>
+                Danh sách tài khoản
+              </h2>
+              <div style={{ fontSize: "13px", color: "#64748b" }}>
+                {totalAccounts} tài khoản
+              </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 130px 130px", gap: "8px" }}>
-              <Input
-                name="accountSearch"
-                label="Tìm kiếm"
-                placeholder="Tên đăng nhập hoặc họ tên..."
-                value={keyword}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setKeyword(val);
-                  loadAccounts({ keyword: val });
-                }}
-              />
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "14px" }}>
               <div>
-                <label style={{ display: "block", fontSize: "13px", fontWeight: 500, marginBottom: "6px" }}>
-                  Vai trò
+                <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
+                  Tìm kiếm
                 </label>
-                <select
-                  value={roleFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setRoleFilter(val);
-                    loadAccounts({ role: val });
-                  }}
-                  style={{ width: "100%", height: "38px", borderRadius: "8px", border: "1px solid #cbd5e1", padding: "0 8px" }}
-                >
-                  <option value="">Tất cả</option>
-                  <option value="PATIENT">Bệnh nhân</option>
-                  <option value="DOCTOR">Bác sĩ</option>
-                  <option value="STAFF">Nhân viên y tế</option>
-                  <option value="ADMIN">Quản trị viên</option>
-                </select>
+                <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                  <span
+                    style={{
+                      position: "absolute",
+                      left: "11px",
+                      color: "#94a3b8",
+                      fontSize: "13px",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    🔍
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Tên đăng nhập hoặc mã hồ sơ..."
+                    value={keyword}
+                    onChange={(e) => {
+                      setKeyword(e.target.value);
+                      setPage(1);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") loadAccounts(1, "");
+                    }}
+                    style={{
+                      width: "100%",
+                      height: "36px",
+                      padding: "0 12px 0 32px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      fontSize: "13.5px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
               </div>
-              <div>
-                <label style={{ display: "block", fontSize: "13px", fontWeight: 500, marginBottom: "6px" }}>
-                  Trạng thái
-                </label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setStatusFilter(val);
-                    loadAccounts({ isActive: val });
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
+                    Vai trò
+                  </label>
+                  <select
+                    value={roleFilter}
+                    onChange={(e) => {
+                      setRoleFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{
+                      width: "100%",
+                      height: "36px",
+                      padding: "0 10px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      fontSize: "13.5px",
+                    }}
+                  >
+                    <option value="">Tất cả</option>
+                    <option value="PATIENT">Bệnh nhân</option>
+                    <option value="DOCTOR">Bác sĩ</option>
+                    <option value="STAFF">Nhân viên y tế</option>
+                    <option value="ADMIN">Quản trị viên</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
+                    Trạng thái
+                  </label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{
+                      width: "100%",
+                      height: "36px",
+                      padding: "0 10px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      fontSize: "13.5px",
+                    }}
+                  >
+                    <option value="">Tất cả</option>
+                    <option value="ACTIVE">Hoạt động</option>
+                    <option value="LOCKED">Đã khóa</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  onClick={() => loadAccounts(1, "")}
+                  style={{
+                    height: "32px",
+                    padding: "0 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#0f172a",
+                    fontSize: "12.5px",
+                    fontWeight: 500,
+                    cursor: "pointer",
                   }}
-                  style={{ width: "100%", height: "38px", borderRadius: "8px", border: "1px solid #cbd5e1", padding: "0 8px" }}
                 >
-                  <option value="">Tất cả</option>
-                  <option value="true">Hoạt động</option>
-                  <option value="false">Đã khóa</option>
-                </select>
+                  Lọc danh sách
+                </button>
               </div>
             </div>
 
             {loadingList ? (
               <StateBlock status="loading" loadingMessage="Đang tải danh sách tài khoản..." />
             ) : listError ? (
-              <StateBlock status="error" errorTitle="Lỗi tải danh sách" errorMessage={listError} />
+              <StateBlock
+                status="error"
+                errorTitle="Lỗi tải danh sách"
+                errorMessage={listError}
+                onRetry={() => loadAccounts(page, selectedAccountId)}
+              />
             ) : accounts.length === 0 ? (
               <StateBlock status="empty" emptyTitle="Không có tài khoản phù hợp" />
             ) : (
-              <Table
-                columns={accountColumns}
-                data={accounts}
-                rowKey="id"
-                onRowClick={(row) => {
-                  setSelectedId(row.id);
-                  setActionError("");
-                  setActionSuccess("");
-                  setTempPasswordInfo("");
-                }}
-              />
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                  <thead>
+                    <tr style={{ borderBottom: "1px solid #e2e8e4", color: "#64748b", textAlign: "left" }}>
+                      <th style={{ padding: "8px", fontWeight: 600 }}>Tên đăng nhập</th>
+                      <th style={{ padding: "8px", fontWeight: 600 }}>Vai trò</th>
+                      <th style={{ padding: "8px", fontWeight: 600 }}>Hồ sơ liên kết</th>
+                      <th style={{ padding: "8px", fontWeight: 600 }}>Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accounts.map((acc) => {
+                      const isSelected = acc.id === selectedAccountId;
+                      const isLocked = acc.isActive === false;
+                      const isPendingChange = !isLocked && acc.mustChangePassword;
+
+                      return (
+                        <tr
+                          key={acc.id}
+                          onClick={() => {
+                            setSelectedAccountId(acc.id);
+                            setActionError("");
+                            setActionSuccess("");
+                          }}
+                          style={{
+                            cursor: "pointer",
+                            background: isSelected ? "#eef7f4" : "transparent",
+                            borderBottom: "1px solid #f1f5f9",
+                          }}
+                        >
+                          <td style={{ padding: "10px 8px" }}>
+                            <div style={{ fontWeight: 600, color: "#0f172a" }}>{acc.username}</div>
+                            <div style={{ fontSize: "12px", color: "#64748b" }}>{acc.fullName}</div>
+                          </td>
+                          <td style={{ padding: "10px 8px", color: "#334155" }}>
+                            {roleLabels[acc.role] || acc.role}
+                          </td>
+                          <td style={{ padding: "10px 8px", color: "#334155" }}>
+                            {acc.profileCode || acc.id}
+                          </td>
+                          <td style={{ padding: "10px 8px", whiteSpace: "nowrap" }}>
+                            {isLocked ? (
+                              <span
+                                style={{
+                                  padding: "3px 10px",
+                                  borderRadius: "999px",
+                                  background: "#fee2e2",
+                                  color: "#b91c1c",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                • Đã khóa
+                              </span>
+                            ) : isPendingChange ? (
+                              <span
+                                style={{
+                                  padding: "3px 10px",
+                                  borderRadius: "999px",
+                                  background: "#ffedd5",
+                                  color: "#c2410c",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                • Chờ đổi mật khẩu
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  padding: "3px 10px",
+                                  borderRadius: "999px",
+                                  background: "#dcfce7",
+                                  color: "#15803d",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                • Hoạt động
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
+
+            <div
+              style={{
+                marginTop: "12px",
+                paddingTop: "10px",
+                borderTop: "1px solid #f1f5f9",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                fontSize: "12.5px",
+                color: "#64748b",
+              }}
+            >
+              <div>
+                Hiển thị {startItem}–{endItem} trên {totalAccounts} tài khoản
+              </div>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => {
+                    const next = page - 1;
+                    setPage(next);
+                    loadAccounts(next, selectedAccountId);
+                  }}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    cursor: page <= 1 ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {'< Trước'}
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => {
+                    const next = page + 1;
+                    setPage(next);
+                    loadAccounts(next, selectedAccountId);
+                  }}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    cursor: page >= totalPages ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {'Sau >'}
+                </button>
+              </div>
+            </div>
           </div>
 
           {selectedAccount && (
             <div
               style={{
-                background: "var(--surface, #fff)",
-                border: "1px solid var(--border, #e2e8e4)",
+                background: "#ffffff",
+                border: "1px solid #e2e8e4",
                 borderRadius: "12px",
-                padding: "16px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "12px",
+                padding: "18px",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "15px" }}>{selectedAccount.username}</div>
-                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>
-                    {selectedAccount.fullName} · {ROLE_LABELS[selectedAccount.role] || selectedAccount.role}
-                  </div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                <div style={{ fontWeight: 700, fontSize: "16px", color: "#0f172a" }}>
+                  {selectedAccount.username}
                 </div>
-                <StatusBadge variant={selectedAccount.isActive ? "success" : "danger"}>
-                  {selectedAccount.isActive ? "Hoạt động" : "Đã khóa"}
-                </StatusBadge>
+                <span
+                  style={{
+                    padding: "3px 10px",
+                    borderRadius: "999px",
+                    background: selectedAccount.isActive === false ? "#fee2e2" : "#dcfce7",
+                    color: selectedAccount.isActive === false ? "#b91c1c" : "#15803d",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                  }}
+                >
+                  • {selectedAccount.isActive === false ? "Đã khóa" : "Hoạt động"}
+                </span>
+              </div>
+              <div style={{ fontSize: "12.5px", color: "#64748b", marginBottom: "14px" }}>
+                {selectedAccount.fullName} · {roleLabels[selectedAccount.role] || selectedAccount.role} · {selectedAccount.profileCode || selectedAccount.id}
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: "6px" }}>
+                <label style={{ fontWeight: 600, color: "#0f172a" }}>Lý do thao tác</label>
+                <span style={{ color: "#94a3b8" }}>Bắt buộc</span>
+              </div>
+
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="text"
+                  placeholder="Quên mật khẩu tại quầy"
+                  value={actionReason}
+                  disabled={submittingAction}
+                  onChange={(e) => setActionReason(e.target.value)}
+                  style={{
+                    flex: "1 1 200px",
+                    height: "36px",
+                    padding: "0 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "13.5px",
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={submittingAction}
+                  onClick={handleToggleLock}
+                  style={{
+                    height: "36px",
+                    padding: "0 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #fca5a5",
+                    background: "#ffffff",
+                    color: "#dc2626",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  🔒 {selectedAccount.isActive === false ? "Mở khóa tài khoản" : "Khóa tài khoản"}
+                </button>
+                <button
+                  type="button"
+                  disabled={submittingAction}
+                  onClick={handleResetPassword}
+                  style={{
+                    height: "36px",
+                    padding: "0 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#0f172a",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  🔑 Đặt lại mật khẩu
+                </button>
               </div>
 
               {actionError && (
-                <StateBlock status="error" errorTitle="Lỗi thao tác" errorMessage={actionError} />
+                <div style={{ fontSize: "12.5px", color: "#dc2626", marginTop: "8px" }}>{actionError}</div>
               )}
               {actionSuccess && (
-                <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#ecfdf5", color: "#065f46", fontSize: "13px" }}>
-                  {actionSuccess}
-                </div>
-              )}
-              {tempPasswordInfo && (
-                <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#fef3c7", color: "#92400e", fontSize: "13px", fontWeight: 600 }}>
-                  {tempPasswordInfo}
-                </div>
+                <div style={{ fontSize: "12.5px", color: "#065f46", marginTop: "8px" }}>{actionSuccess}</div>
               )}
 
-              <Input
-                name="actionReason"
-                label="Lý do thao tác (Bắt buộc)"
-                placeholder="Ví dụ: Quên mật khẩu tại quầy hoặc người bệnh yêu cầu..."
-                value={actionReason}
-                disabled={submittingAction}
-                onChange={(e) => setActionReason(e.target.value)}
-              />
-
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                <Button
-                  type="button"
-                  variant={selectedAccount.isActive ? "danger" : "primary"}
-                  disabled={submittingAction}
-                  loading={submittingAction}
-                  onClick={handleToggleLock}
-                >
-                  {selectedAccount.isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={submittingAction}
-                  onClick={handleResetPassword}
-                >
-                  Đặt lại mật khẩu
-                </Button>
-              </div>
-              <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                Mỗi thao tác cần xác nhận. Khóa hoặc đặt lại làm phiên cũ mất hiệu lực ngay; không thể khóa quản trị viên hoạt động cuối cùng.
+              <div style={{ fontSize: "12px", color: "#64748b", marginTop: "10px" }}>
+                ✓ Mỗi thao tác cần xác nhận. Khóa hoặc đặt lại làm phiên cũ mất hiệu lực ngay; không thể khóa quản trị viên hoạt động cuối cùng.
               </div>
             </div>
           )}
+
+          <div
+            style={{
+              background: "#ffffff",
+              border: "1px solid #e2e8e4",
+              borderRadius: "12px",
+              padding: "18px",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
+              <h2 style={{ margin: 0, fontSize: "17px", color: "#0f172a" }}>Lịch sử quản trị</h2>
+              <span style={{ fontSize: "12px", color: "#64748b" }}>Không lưu mật khẩu hoặc mật khẩu tạm.</span>
+            </div>
+
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                <thead>
+                  <tr style={{ borderBottom: "1px solid #e2e8e4", color: "#64748b", textAlign: "left" }}>
+                    <th style={{ padding: "8px", fontWeight: 600 }}>Thời điểm</th>
+                    <th style={{ padding: "8px", fontWeight: 600 }}>Người thực hiện</th>
+                    <th style={{ padding: "8px", fontWeight: 600 }}>Hành động</th>
+                    <th style={{ padding: "8px", fontWeight: 600 }}>Lý do</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditLogs.map((log) => (
+                    <tr key={log.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                      <td style={{ padding: "10px 8px", color: "#475569", whiteSpace: "nowrap" }}>{log.timeText}</td>
+                      <td style={{ padding: "10px 8px", color: "#334155", whiteSpace: "nowrap" }}>{log.actor}</td>
+                      <td style={{ padding: "10px 8px" }}>
+                        <div style={{ fontWeight: 600, color: "#0f172a" }}>{log.actionTitle}</div>
+                        <div style={{ fontSize: "12px", color: "#64748b" }}>{log.actionSub}</div>
+                      </td>
+                      <td style={{ padding: "10px 8px", color: "#334155" }}>{log.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         <div
           style={{
-            background: "var(--surface, #fff)",
-            border: "1px solid var(--border, #e2e8e4)",
+            background: "#ffffff",
+            border: "1px solid #e2e8e4",
             borderRadius: "12px",
             padding: "18px",
           }}
         >
-          <h2 style={{ margin: "0 0 4px", fontSize: "16px" }}>Cấp tài khoản mới</h2>
-          <p style={{ margin: "0 0 16px", fontSize: "13px", color: "var(--muted)" }}>
+          <h2 style={{ margin: "0 0 2px", fontSize: "17px", color: "#0f172a" }}>Cấp tài khoản mới</h2>
+          <p style={{ margin: "0 0 16px", fontSize: "13px", color: "#64748b" }}>
             Gắn với hồ sơ đã có. Mỗi tài khoản một vai trò.
           </p>
 
@@ -1597,31 +2078,53 @@ export function Ui12Page() {
             </div>
           )}
           {createSuccessMsg && (
-            <div style={{ marginBottom: "12px", padding: "10px 12px", borderRadius: "8px", background: "#ecfdf5", color: "#065f46", fontSize: "13px" }}>
+            <div
+              style={{
+                marginBottom: "12px",
+                padding: "10px 12px",
+                borderRadius: "8px",
+                background: "#ecfdf5",
+                color: "#065f46",
+                fontSize: "13px",
+              }}
+            >
               {createSuccessMsg}
             </div>
           )}
 
           <form onSubmit={handleCreateAccount} noValidate style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <Input
-              name="newUsername"
-              label="Tên đăng nhập"
-              placeholder="ngocquynh.bn2071"
-              value={newUsername}
-              error={createErrors.username}
-              disabled={submittingCreate}
-              onChange={(e) => setNewUsername(e.target.value)}
-            />
+            <div>
+              <Input
+                name="newUsername"
+                label="Tên đăng nhập"
+                placeholder="ngocquynh.bn2071"
+                value={newUsername}
+                error={createErrors.username}
+                disabled={submittingCreate}
+                onChange={(e) => setNewUsername(e.target.value)}
+              />
+              <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
+                Không trùng với tài khoản đã có.
+              </div>
+            </div>
 
             <div>
-              <label style={{ display: "block", fontSize: "13px", fontWeight: 500, marginBottom: "6px" }}>
+              <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
                 Vai trò
               </label>
               <select
                 value={newRole}
                 disabled={submittingCreate}
                 onChange={(e) => setNewRole(e.target.value)}
-                style={{ width: "100%", height: "38px", borderRadius: "8px", border: "1px solid #cbd5e1", padding: "0 10px" }}
+                style={{
+                  width: "100%",
+                  height: "38px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  background: "#ffffff",
+                  padding: "0 10px",
+                  fontSize: "14px",
+                }}
               >
                 <option value="PATIENT">Bệnh nhân</option>
                 <option value="DOCTOR">Bác sĩ</option>
@@ -1630,19 +2133,34 @@ export function Ui12Page() {
               </select>
             </div>
 
-            <Input
-              name="profileCode"
-              label="Mã hồ sơ đã có"
-              placeholder="BN-2071 (thử: BN-2071, BN-2088, NV-0140, NV-0225)"
-              value={profileCode}
-              error={createErrors.profileCode}
-              disabled={submittingCreate}
-              onChange={(e) => setProfileCode(e.target.value)}
-            />
+            <div>
+              <Input
+                name="profileCode"
+                label="Mã hồ sơ đã có"
+                placeholder="BN-2071"
+                value={profileCode}
+                error={createErrors.profileCode}
+                disabled={submittingCreate}
+                onChange={(e) => setProfileCode(e.target.value)}
+              />
+              <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
+                Mã do nhân viên đối chiếu trước khi cấp.
+              </div>
+            </div>
 
-            {matchedProfile && (
-              <div style={{ padding: "10px 12px", borderRadius: "8px", background: "#ecfdf5", color: "#065f46", fontSize: "13px" }}>
-                <strong>Đã tìm thấy hồ sơ phù hợp:</strong> {matchedProfile.fullName} · {matchedProfile.code} — Hồ sơ chưa liên kết tài khoản nào.
+            {matchedProfileCode && (
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: "#ecfdf5",
+                  border: "1px solid #bbf7d0",
+                  color: "#065f46",
+                  fontSize: "12.5px",
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>✓ Đã tìm thấy hồ sơ phù hợp</div>
+                <div>Mã hồ sơ đối chiếu: {matchedProfileCode} · Chưa liên kết tài khoản nào</div>
               </div>
             )}
 
@@ -1651,58 +2169,59 @@ export function Ui12Page() {
               label="Số điện thoại liên hệ"
               placeholder="0905 778 120"
               value={contactPhone}
-              error={createErrors.contactPhone}
               disabled={submittingCreate}
               onChange={(e) => setContactPhone(e.target.value)}
             />
 
-            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#0f172a", cursor: "pointer" }}>
               <input
                 type="checkbox"
-                checked={forceChangeFirstLogin}
+                checked={forceFirstChange}
                 disabled={submittingCreate}
-                onChange={(e) => setForceChangeFirstLogin(e.target.checked)}
+                onChange={(e) => setForceFirstChange(e.target.checked)}
               />
-              Bắt buộc đổi mật khẩu ở lần đăng nhập đầu
+              <span>Bắt buộc đổi mật khẩu ở lần đăng nhập đầu</span>
+              <span style={{ color: "#94a3b8", marginLeft: "auto" }}>🔒</span>
             </label>
 
-            <Button
+            <button
               type="submit"
-              variant="primary"
               disabled={submittingCreate}
-              loading={submittingCreate}
+              style={{
+                width: "100%",
+                height: "40px",
+                borderRadius: "8px",
+                border: "none",
+                background: "#0f766e",
+                color: "#ffffff",
+                fontSize: "14px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
             >
-              {submittingCreate ? "Đang kiểm tra và cấp..." : "Kiểm tra và cấp tài khoản"}
-            </Button>
+              {submittingCreate ? "Đang cấp tài khoản..." : "👤+ Kiểm tra và cấp tài khoản"}
+            </button>
+
+            <div style={{ fontSize: "12px", color: "#64748b", lineHeight: 1.45 }}>
+              ⓘ Mật khẩu tạm chỉ hiển thị một lần khi cấp, không xuất hiện trong danh sách hay nhật ký.
+            </div>
           </form>
         </div>
       </div>
-
-      <div
-        style={{
-          background: "var(--surface, #fff)",
-          border: "1px solid var(--border, #e2e8e4)",
-          borderRadius: "12px",
-          padding: "16px",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-          <h2 style={{ margin: 0, fontSize: "16px" }}>Lịch sử quản trị</h2>
-          <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-            Không lưu mật khẩu hoặc mật khẩu tạm.
-          </span>
-        </div>
-        <Table columns={logColumns} data={auditLogs} rowKey="id" />
-      </div>
-    </section>
+    </div>
   );
 }
-export const Ui13Page = () => <EmptyScreen title="UI-13 Thống kê vận hành" />;
+export function Ui10Page() {
+  return <EmptyScreen title="Điều phối lịch" />;
+}
 
+export function Ui11Page() {
+  return <EmptyScreen title="Tiếp nhận yêu cầu hỗ trợ" />;
+}
 
-
-
-
+export function Ui13Page() {
+  return <EmptyScreen title="Thống kê vận hành" />;
+}
 
 
 
