@@ -890,17 +890,6 @@ export function Ui09Page() {
             Tìm bệnh nhân
           </label>
           <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: "11px",
-                color: "#94a3b8",
-                fontSize: "14px",
-                pointerEvents: "none",
-              }}
-            >
-              🔍
-            </span>
             <input
               type="text"
               placeholder="Nhập mã BN hoặc họ tên..."
@@ -909,13 +898,30 @@ export function Ui09Page() {
               style={{
                 width: "100%",
                 height: "38px",
-                padding: "0 12px 0 34px",
+                padding: "0 36px 0 12px",
                 borderRadius: "8px",
                 border: "1px solid #cbd5e1",
                 fontSize: "14px",
                 boxSizing: "border-box",
               }}
             />
+            <span
+              style={{
+                position: "absolute",
+                right: "12px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                display: "flex",
+                alignItems: "center",
+                pointerEvents: "none",
+                color: "#94a3b8",
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.35-4.35" />
+              </svg>
+            </span>
           </div>
         </div>
 
@@ -2222,6 +2228,8 @@ export function Ui11Page() {
 export function Ui13Page() {
   return <EmptyScreen title="Thống kê vận hành" />;
 }
+
+
 
 
 
