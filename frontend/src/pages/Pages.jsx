@@ -2138,7 +2138,7 @@ export function Ui12Page() {
               </div>
             </div>
 
-            {matchedProfileCode && (
+            {(matchedProfileCode || (profileCode && profileCode.trim())) && (
               <div
                 style={{
                   padding: "10px 12px",
@@ -2171,7 +2171,12 @@ export function Ui12Page() {
                 onChange={(e) => setForceFirstChange(e.target.checked)}
               />
               <span>Bắt buộc đổi mật khẩu ở lần đăng nhập đầu</span>
-              <span style={{ color: "#94a3b8", marginLeft: "auto" }}>🔒</span>
+              <span style={{ color: "#94a3b8", marginLeft: "auto" }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </span>
             </label>
 
             <button
@@ -2189,7 +2194,19 @@ export function Ui12Page() {
                 cursor: "pointer",
               }}
             >
-              {submittingCreate ? "Đang cấp tài khoản..." : "👤Kiểm tra và cấp tài khoản"}
+              {submittingCreate ? (
+                "Đang cấp tài khoản..."
+              ) : (
+                <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px" }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <line x1="19" y1="8" x2="19" y2="14" />
+                    <line x1="22" y1="11" x2="16" y2="11" />
+                  </svg>
+                  <span>Kiểm tra và cấp tài khoản</span>
+                </span>
+              )}
             </button>
 
             <div style={{ fontSize: "12px", color: "#64748b", lineHeight: 1.45 }}>
@@ -2212,6 +2229,8 @@ export function Ui11Page() {
 export function Ui13Page() {
   return <EmptyScreen title="Thống kê vận hành" />;
 }
+
+
 
 
 
