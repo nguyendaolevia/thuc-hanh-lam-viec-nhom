@@ -1,4 +1,34 @@
-﻿import { NavLink, Outlet } from "react-router-dom";
+﻿const TOPBAR_ROLE_INFO = {
+  STAFF: {
+    group: "Nghiệp vụ",
+    page: "Bệnh nhân",
+    initials: "LM",
+    name: "Lê Thị Mai",
+    subtitle: "Nhân viên y tế - Khoa Tim mạch",
+  },
+  DOCTOR: {
+    group: "Nghiệp vụ",
+    page: "Bệnh nhân phụ trách",
+    initials: "MĐ",
+    name: "BS. Trần Minh Đức",
+    subtitle: "Bác sĩ điều trị - Khoa Tim mạch",
+  },
+  ADMIN: {
+    group: "Hệ thống",
+    page: "Quản lý tài khoản",
+    initials: "QA",
+    name: "Nguyễn Văn An",
+    subtitle: "Quản trị viên hệ thống",
+  },
+  PATIENT: {
+    group: "Cá nhân",
+    page: "Hồ sơ sức khỏe",
+    initials: "NT",
+    name: "Nguyễn Văn Thành",
+    subtitle: "Bệnh nhân · BN-2048",
+  },
+};
+import { NavLink, Outlet } from "react-router-dom";
 import { SCREENS } from "../pages/Pages";
 import "./layout.css";
 
@@ -302,17 +332,40 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
       </aside>
 
       <div className="app-main-col">
-        <header className="topbar">
-          <div style={{ fontSize: "14px", color: "var(--muted)" }}>
-            Múi giờ: Asia/Ho_Chi_Minh
+        <header
+          className="topbar"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "14px 28px",
+            background: "#ffffff",
+            borderBottom: "1px solid #e2e8f0",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#64748b" }}>
+            <span>{(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).group}</span>
+            <span>{"\u003e"}</span>
+            <span style={{ color: "#0f172a", fontWeight: 600 }}>
+              {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).page}
+            </span>
           </div>
-          <div className="topbar__role-switcher">
-            <label htmlFor="mock-role-select">Đổi vai trò giả:</label>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
             <select
               id="mock-role-select"
-              className="topbar__select"
+              aria-label="Đổi vai trò giả"
               value={role}
               onChange={(e) => onChangeRole(e.target.value)}
+              style={{
+                fontSize: "12px",
+                color: "#475569",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                padding: "5px 8px",
+                background: "#f8fafc",
+                cursor: "pointer",
+              }}
             >
               {ROLE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -320,6 +373,69 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              aria-label="Thông báo"
+              style={{
+                position: "relative",
+                width: "36px",
+                height: "36px",
+                borderRadius: "10px",
+                border: "1px solid #e2e8f0",
+                background: "#ffffff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                color: "#334155",
+              }}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span
+                style={{
+                  position: "absolute",
+                  top: "7px",
+                  right: "8px",
+                  width: "7px",
+                  height: "7px",
+                  borderRadius: "9999px",
+                  background: "#dc2626",
+                }}
+              />
+            </button>
+
+            <div style={{ height: "24px", width: "1px", background: "#e2e8f0" }} />
+
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div
+                style={{
+                  width: "36px",
+                  height: "36px",
+                  borderRadius: "9999px",
+                  background: "#e6f2ef",
+                  color: "#0f5c4d",
+                  fontWeight: 700,
+                  fontSize: "13px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).initials}
+              </div>
+              <div style={{ lineHeight: 1.25 }}>
+                <div style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>
+                  {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).name}
+                </div>
+                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                  {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).subtitle}
+                </div>
+              </div>
+            </div>
           </div>
         </header>
 
@@ -330,5 +446,9 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
     </div>
   );
 }
+
+
+
+
 
 

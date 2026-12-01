@@ -1647,22 +1647,12 @@ export function Ui12Page() {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "14px" }}>
-              <div>
+              <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr", gap: "12px", alignItems: "end" }}>
+<div>
                 <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
                   Tìm kiếm
                 </label>
                 <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-                  <span
-                    style={{
-                      position: "absolute",
-                      left: "11px",
-                      color: "#94a3b8",
-                      fontSize: "13px",
-                      pointerEvents: "none",
-                    }}
-                  >
-                    🔍
-                  </span>
                   <input
                     type="text"
                     placeholder="Tên đăng nhập hoặc mã hồ sơ..."
@@ -1677,18 +1667,33 @@ export function Ui12Page() {
                     style={{
                       width: "100%",
                       height: "36px",
-                      padding: "0 12px 0 32px",
+                      padding: "0 36px 0 12px",
                       borderRadius: "8px",
                       border: "1px solid #cbd5e1",
                       fontSize: "13.5px",
                       boxSizing: "border-box",
                     }}
                   />
+                    <span
+                      style={{
+                        position: "absolute",
+                        right: "10px",
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        display: "flex",
+                        alignItems: "center",
+                        pointerEvents: "none",
+                        color: "#94a3b8",
+                      }}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.35-4.35" />
+                      </svg>
+                    </span>
                 </div>
               </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                <div>
+<div>
                   <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
                     Vai trò
                   </label>
@@ -1715,8 +1720,7 @@ export function Ui12Page() {
                     <option value="ADMIN">Quản trị viên</option>
                   </select>
                 </div>
-
-                <div>
+<div>
                   <label style={{ display: "block", fontSize: "12.5px", fontWeight: 600, color: "#0f172a", marginBottom: "4px" }}>
                     Trạng thái
                   </label>
@@ -1741,26 +1745,6 @@ export function Ui12Page() {
                     <option value="LOCKED">Đã khóa</option>
                   </select>
                 </div>
-              </div>
-
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => loadAccounts(1, "")}
-                  style={{
-                    height: "32px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    background: "#ffffff",
-                    color: "#0f172a",
-                    fontSize: "12.5px",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
-                  Lọc danh sách
-                </button>
               </div>
             </div>
 
@@ -2228,6 +2212,7 @@ export function Ui11Page() {
 export function Ui13Page() {
   return <EmptyScreen title="Thống kê vận hành" />;
 }
+
 
 
 
