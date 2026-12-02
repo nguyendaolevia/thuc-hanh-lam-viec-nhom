@@ -1,6 +1,6 @@
 // Lịch tái khám & đổi lịch (UI-05, UI-10). Hợp đồng: docs/api.md mục 5.
 // VITE_USE_MOCK=false thì gọi máy chủ thật; còn lại dùng dữ liệu giả trong bộ nhớ bên dưới.
-import { requestApi, USE_MOCK, TIMEZONE } from "./api";
+import { requestApi, USE_MOCK, TIMEZONE } from "./client";
 
 const qs = (params) => {
   const p = new URLSearchParams();

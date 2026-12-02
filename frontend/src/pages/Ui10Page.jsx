@@ -9,7 +9,7 @@ import {
   formatShort,
   formatTime,
   todayVN,
-} from "../appointmentApi";
+} from "../api";
 import { StateBlock } from "../components/StateBlock";
 import { StatusBadge } from "../components/StatusBadge";
 import { Icon } from "./aptIcons";
