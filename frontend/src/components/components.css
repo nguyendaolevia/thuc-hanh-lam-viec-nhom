@@ -108,14 +108,26 @@
   vertical-align: middle;
 }
 
+/* Figma "Huy hiệu trạng thái": viên thuốc, chấm tròn + chữ */
 .ui-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-badge);
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
   font-size: var(--fs-th);
   font-weight: 600;
   line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ui-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+  flex-shrink: 0;
 }
 
 .ui-badge--default {
@@ -131,6 +143,21 @@
 .ui-badge--danger {
   background-color: var(--danger-soft);
   color: var(--danger);
+}
+
+.ui-badge--success {
+  background-color: var(--success-soft, #e7f5ec);
+  color: var(--success, #15803d);
+}
+
+.ui-badge--info {
+  background-color: var(--info-soft, #e8f0fb);
+  color: var(--info, #1d5fbf);
+}
+
+.ui-badge--neutral {
+  background-color: var(--neutral-soft, #edf1f0);
+  color: var(--neutral, #52615f);
 }
 
 .ui-state--loading {

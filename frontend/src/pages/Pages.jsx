@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { authApi, patientApi, userApi, api, ROLE_HOME_PATH } from "../api";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/Button";
@@ -612,7 +612,7 @@ function EmptyScreen({ title }) {
 export const Ui02Page = () => <EmptyScreen title="UI-02 Tổng quan bệnh nhân" />;
 export const Ui03Page = () => <EmptyScreen title="UI-03 Hồ sơ và lịch sử sau khám" />;
 export const Ui04Page = () => <EmptyScreen title="UI-04 Kế hoạch chăm sóc" />;
-export const Ui05Page = () => <EmptyScreen title="UI-05 Lịch tái khám" />;
+export { Ui05Page } from "./Ui05Page";
 export const Ui06Page = () => <EmptyScreen title="UI-06 Gửi và theo dõi yêu cầu hỗ trợ" />;
 export const Ui07Page = () => <EmptyScreen title="UI-07 Thông báo trong hệ thống" />;
 export const Ui08Page = () => <EmptyScreen title="UI-08 Hồ sơ chuyên môn và lập kế hoạch" />;
@@ -1372,6 +1372,15 @@ export function Ui09Page() {
   );
 }
 
+/** "28/10 09:32" theo giờ Việt Nam. */
+function formatAuditTime(iso) {
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(new Date(iso));
+  const get = (type) => parts.find((p) => p.type === type)?.value;
+  return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
+}
+
 export function Ui12Page() {
   const [accounts, setAccounts] = useState([]);
   const [totalAccounts, setTotalAccounts] = useState(0);
@@ -1394,38 +1403,14 @@ export function Ui12Page() {
   const [newRole, setNewRole] = useState("PATIENT");
   const [profileCode, setProfileCode] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [forceFirstChange, setForceFirstChange] = useState(true);
   const [createErrors, setCreateErrors] = useState({});
   const [createErrorMsg, setCreateErrorMsg] = useState("");
   const [createSuccessMsg, setCreateSuccessMsg] = useState("");
   const [submittingCreate, setSubmittingCreate] = useState(false);
 
-  const [auditLogs, setAuditLogs] = useState([
-    {
-      id: "log-1",
-      timeText: "28/10 09:32",
-      actor: "Lê Thu Hà",
-      actionTitle: "Cấp ngocquynh.bn2071",
-      actionSub: "Vai trò Bệnh nhân · BN-2071",
-      reason: "Bệnh nhân mới",
-    },
-    {
-      id: "log-2",
-      timeText: "27/10 16:10",
-      actor: "Lê Thu Hà",
-      actionTitle: "Khóa vanphuc.bn2051",
-      actionSub: "Thu hồi phiên đang mở",
-      reason: "Người bệnh yêu cầu",
-    },
-    {
-      id: "log-3",
-      timeText: "25/10 08:05",
-      actor: "Lê Thu Hà",
-      actionTitle: "Đặt lại mật khẩu lethimai",
-      actionSub: "Buộc đổi ở lần đăng nhập sau",
-      reason: "Quên mật khẩu",
-    },
-  ]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [newFullName, setNewFullName] = useState("");
+  const [profileLookup, setProfileLookup] = useState({ status: "idle", data: null, message: "" });
 
   const roleLabels = {
     PATIENT: "Bệnh nhân",
@@ -1476,24 +1461,61 @@ export function Ui12Page() {
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || null;
 
-  function appendAuditLog(actionTitle, actionSub, reasonText) {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, "0");
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const hh = String(now.getHours()).padStart(2, "0");
-    const min = String(now.getMinutes()).padStart(2, "0");
-    setAuditLogs((prev) => [
-      {
-        id: `log-${Date.now()}`,
-        timeText: `${dd}/${mm} ${hh}:${min}`,
-        actor: "Lê Thu Hà",
-        actionTitle,
-        actionSub,
-        reason: reasonText,
-      },
-      ...prev,
-    ]);
+  const AUDIT_ACTIONS = {
+    USER_CREATE: ["Cấp", "Cấp tài khoản mới"],
+    USER_LOCK: ["Khóa", "Thu hồi phiên đang mở"],
+    USER_UNLOCK: ["Mở khóa", "Khôi phục quyền đăng nhập"],
+    USER_RESET_PASSWORD: ["Đặt lại mật khẩu", "Buộc đổi ở lần đăng nhập sau"],
+  };
+
+  async function loadAuditLogs() {
+    try {
+      const res = await userApi.auditLogs({ limit: 5 });
+      setAuditLogs(
+        (res?.items || []).map((log) => {
+          const [verb, sub] = AUDIT_ACTIONS[log.action] || [log.action, ""];
+          return {
+            id: log.id,
+            timeText: formatAuditTime(log.at),
+            actor: log.actorName || "Hệ thống",
+            actionTitle: `${verb} ${log.targetUsername || ""}`.trim(),
+            actionSub: [sub, log.targetProfileCode].filter(Boolean).join(" · "),
+            reason: log.reason || "—",
+          };
+        })
+      );
+    } catch {
+      setAuditLogs([]);
+    }
   }
+
+  useEffect(() => {
+    loadAuditLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Đối chiếu mã hồ sơ với máy chủ khi người dùng ngừng gõ
+  useEffect(() => {
+    const code = profileCode.trim();
+    if (!code) {
+      setProfileLookup({ status: "idle", data: null, message: "" });
+      return undefined;
+    }
+    let alive = true;
+    const timer = setTimeout(async () => {
+      setProfileLookup({ status: "loading", data: null, message: "" });
+      try {
+        const data = await userApi.lookupProfile({ role: newRole, code });
+        if (alive) setProfileLookup({ status: "ok", data, message: "" });
+      } catch (err) {
+        if (alive) setProfileLookup({ status: "error", data: null, message: err?.message || "Không đối chiếu được mã hồ sơ" });
+      }
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [profileCode, newRole]);
 
   async function handleToggleLock() {
     if (!selectedAccount) return;
@@ -1511,14 +1533,10 @@ export function Ui12Page() {
         isActive: nextActive,
         reason: actionReason.trim(),
       });
-      appendAuditLog(
-        `${nextActive ? "Mở khóa" : "Khóa"} ${selectedAccount.username}`,
-        nextActive ? "Khôi phục quyền đăng nhập" : "Thu hồi phiên đang mở",
-        actionReason.trim()
-      );
+      loadAuditLogs();
       setActionSuccess(
         nextActive
-          ? `Đã mở khóa tài khoản ${selectedAccount.username} và thu hồi phiên cũ.`
+          ? `Đã mở khóa tài khoản ${selectedAccount.username}. Phiên cũ không tự khôi phục, người dùng đăng nhập lại.`
           : `Đã khóa tài khoản ${selectedAccount.username} và thu hồi phiên cũ.`
       );
       setActionReason("");
@@ -1541,13 +1559,9 @@ export function Ui12Page() {
 
     setSubmittingAction(true);
     try {
-      const tempPass = "TamAn@2026";
-      await userApi.resetPassword(selectedAccount.id, { newPassword: tempPass });
-      appendAuditLog(
-        `Đặt lại mật khẩu ${selectedAccount.username}`,
-        "Buộc đổi ở lần đăng nhập sau",
-        actionReason.trim()
-      );
+      const res = await userApi.resetPassword(selectedAccount.id, { reason: actionReason.trim() });
+      const tempPass = res?.temporaryPassword;
+      loadAuditLogs();
       setActionSuccess(
         `Đã cấp mật khẩu tạm một lần cho ${selectedAccount.username}: ${tempPass} (buộc đổi ở lần đăng nhập sau).`
       );
@@ -1570,6 +1584,11 @@ export function Ui12Page() {
     }
     if (!profileCode.trim()) {
       nextErrors.profileCode = "Vui lòng nhập mã hồ sơ đã có";
+    } else if (profileLookup.status === "error") {
+      nextErrors.profileCode = profileLookup.message;
+    }
+    if (newRole !== "PATIENT" && !newFullName.trim()) {
+      nextErrors.fullName = "Vui lòng nhập họ tên";
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -1579,27 +1598,25 @@ export function Ui12Page() {
 
     setSubmittingCreate(true);
     try {
-      const tempPassword = "TamAn@2026";
       const created = await userApi.create({
         username: newUsername.trim(),
-        password: tempPassword,
-        fullName: profileCode.trim(),
         role: newRole,
+        profileCode: profileCode.trim(),
+        fullName: newRole === "PATIENT" ? undefined : newFullName.trim(),
+        phone: contactPhone.trim() || undefined,
       });
-      appendAuditLog(
-        `Cấp ${newUsername.trim()}`,
-        `Vai trò ${roleLabels[newRole] || newRole} · ${profileCode.trim()}`,
-        "Cấp tài khoản gắn hồ sơ"
-      );
+      loadAuditLogs();
       setCreateSuccessMsg(
-        `Đã cấp tài khoản ${newUsername.trim()} (mật khẩu tạm chỉ hiển thị một lần: ${tempPassword}).`
+        `Đã cấp tài khoản ${created.username} (mật khẩu tạm chỉ hiển thị một lần: ${created.temporaryPassword}).`
       );
       setNewUsername("");
       setProfileCode("");
+      setNewFullName("");
       setContactPhone("");
       setCreateErrors({});
       await loadAccounts(1, created?.id || "");
     } catch (err) {
+      setCreateErrors(err?.fieldErrors || {});
       setCreateErrorMsg(err?.message || "Không thể cấp tài khoản");
     } finally {
       setSubmittingCreate(false);
@@ -1609,7 +1626,6 @@ export function Ui12Page() {
   const totalPages = Math.max(1, Math.ceil(totalAccounts / limit));
   const startItem = totalAccounts === 0 ? 0 : (page - 1) * limit + 1;
   const endItem = Math.min(totalAccounts, page * limit);
-  const matchedProfileCode = profileCode.trim();
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -2138,20 +2154,55 @@ export function Ui12Page() {
               </div>
             </div>
 
-            {(matchedProfileCode || (profileCode && profileCode.trim())) && (
+            {profileLookup.status === "loading" && (
+              <div style={{ fontSize: "13px", color: "var(--muted)" }}>Đang đối chiếu mã hồ sơ…</div>
+            )}
+            {profileLookup.status === "ok" && (
               <div
+                role="status"
                 style={{
                   padding: "10px 12px",
                   borderRadius: "8px",
-                  background: "#ecfdf5",
-                  border: "1px solid #bbf7d0",
-                  color: "#065f46",
-                  fontSize: "12.5px",
+                  background: "var(--success-soft, #e7f5ec)",
+                  color: "var(--success, #15803d)",
+                  fontSize: "13px",
                 }}
               >
-                <div style={{ fontWeight: 600 }}>✓ Đã tìm thấy hồ sơ phù hợp</div>
-                <div>Mã hồ sơ đối chiếu: {matchedProfileCode} · Chưa liên kết tài khoản nào</div>
+                <div style={{ fontWeight: 600 }}>✓ {newRole === "PATIENT" ? "Đã tìm thấy hồ sơ phù hợp" : "Mã nhân viên hợp lệ"}</div>
+                <div style={{ color: "var(--ink)" }}>
+                  {profileLookup.data?.fullName ? `${profileLookup.data.fullName} · ` : ""}
+                  {profileLookup.data?.profileCode}
+                </div>
+                <div style={{ color: "var(--muted)" }}>
+                  {newRole === "PATIENT" ? "Hồ sơ chưa liên kết tài khoản nào" : "Chưa có tài khoản nào dùng mã này"}
+                </div>
               </div>
+            )}
+            {profileLookup.status === "error" && (
+              <div
+                role="alert"
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  background: "var(--danger-soft)",
+                  color: "var(--danger)",
+                  fontSize: "13px",
+                }}
+              >
+                {profileLookup.message}
+              </div>
+            )}
+
+            {newRole !== "PATIENT" && (
+              <Input
+                name="newFullName"
+                label="Họ tên"
+                placeholder="BS. Trần Minh Đức"
+                value={newFullName}
+                error={createErrors.fullName}
+                disabled={submittingCreate}
+                onChange={(e) => setNewFullName(e.target.value)}
+              />
             )}
 
             <Input
@@ -2166,9 +2217,9 @@ export function Ui12Page() {
             <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#0f172a", cursor: "pointer" }}>
               <input
                 type="checkbox"
-                checked={forceFirstChange}
-                disabled={submittingCreate}
-                onChange={(e) => setForceFirstChange(e.target.checked)}
+                checked
+                disabled
+                readOnly
               />
               <span>Bắt buộc đổi mật khẩu ở lần đăng nhập đầu</span>
               <span style={{ color: "#94a3b8", marginLeft: "auto" }}>
@@ -2218,9 +2269,7 @@ export function Ui12Page() {
     </div>
   );
 }
-export function Ui10Page() {
-  return <EmptyScreen title="Điều phối lịch" />;
-}
+export { Ui10Page } from "./Ui10Page";
 
 export function Ui11Page() {
   return <EmptyScreen title="Tiếp nhận yêu cầu hỗ trợ" />;

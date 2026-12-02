@@ -11,15 +11,19 @@ const STATUS_MAP = {
   LOCKED: { label: "Đã khóa", tone: "danger" },
 };
 
-export function StatusBadge({ status }) {
+/**
+ * Huy hiệu trạng thái. Truyền `status` để dùng nhãn mặc định, hoặc `label` + `tone`
+ * (default | success | warn | danger | info | neutral) theo "Huy hiệu trạng thái" trong Figma.
+ */
+export function StatusBadge({ status, label, tone }) {
   const mapped = STATUS_MAP[status] || {
     label: status || "Chưa rõ",
     tone: "default",
   };
 
   return (
-    <span className={`ui-badge ui-badge--${mapped.tone}`}>
-      {mapped.label}
+    <span className={`ui-badge ui-badge--${tone || mapped.tone}`}>
+      {label || mapped.label}
     </span>
   );
 }

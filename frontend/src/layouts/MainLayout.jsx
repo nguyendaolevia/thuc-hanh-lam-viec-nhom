@@ -28,7 +28,7 @@
     subtitle: "Bệnh nhân · BN-2048",
   },
 };
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { SCREENS } from "../pages/Pages";
 import "./layout.css";
 
@@ -147,8 +147,35 @@ function SidebarIcon({ name }) {
   }
 }
 
+const ROLE_TITLE = {
+  PATIENT: "Bệnh nhân",
+  DOCTOR: "Bác sĩ",
+  STAFF: "Nhân viên y tế",
+  ADMIN: "Quản trị viên",
+};
+
+function initialsOf(fullName = "") {
+  const words = fullName.replace(/^BS\.\s*/i, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = words.length > 1 ? words[0][0] : "";
+  return (first + words[words.length - 1][0]).toUpperCase();
+}
+
 export function MainLayout({ currentUser, onLogout, onChangeRole }) {
   const role = currentUser?.role || "PATIENT";
+  const { pathname } = useLocation();
+  const fallbackInfo = TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF;
+  const currentScreen = SCREENS.find((s) => s.code !== "UI-01" && pathname.startsWith(s.path));
+  // Lấy tên trang và người dùng thật; chỉ dùng giá trị mẫu khi chưa có (chế độ mock cũ)
+  const topbar = {
+    group: fallbackInfo.group,
+    page: SCREEN_SIDEBAR_META[currentScreen?.code]?.label || fallbackInfo.page,
+    name: currentUser?.fullName || fallbackInfo.name,
+    initials: currentUser?.fullName ? initialsOf(currentUser.fullName) : fallbackInfo.initials,
+    subtitle: currentUser?.username
+      ? `${ROLE_TITLE[role] || role} · ${currentUser.username}`
+      : fallbackInfo.subtitle,
+  };
   const roleOrder = {
     STAFF: ["UI-09", "UI-08", "UI-11", "UI-07"],
     DOCTOR: ["UI-08", "UI-09", "UI-11", "UI-07"],
@@ -344,10 +371,10 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#64748b" }}>
-            <span>{(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).group}</span>
+            <span>{topbar.group}</span>
             <span>{"\u003e"}</span>
             <span style={{ color: "#0f172a", fontWeight: 600 }}>
-              {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).page}
+              {topbar.page}
             </span>
           </div>
 
@@ -425,14 +452,14 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
                   justifyContent: "center",
                 }}
               >
-                {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).initials}
+                {topbar.initials}
               </div>
               <div style={{ lineHeight: 1.25 }}>
                 <div style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>
-                  {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).name}
+                  {topbar.name}
                 </div>
                 <div style={{ fontSize: "11px", color: "#64748b" }}>
-                  {(TOPBAR_ROLE_INFO[role] || TOPBAR_ROLE_INFO.STAFF).subtitle}
+                  {topbar.subtitle}
                 </div>
               </div>
             </div>
