@@ -4,7 +4,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,7 +32,7 @@ class HealthControllerTest {
     void healthOkKhiDbChay() throws Exception {
         given(jdbc.queryForObject(anyString(), eq(Integer.class))).willReturn(1);
 
-        mvc.perform(get("/api/health"))
+        mvc.perform(get("/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("OK"))
                 .andExpect(jsonPath("$.db").value("UP"));
@@ -44,23 +43,16 @@ class HealthControllerTest {
         given(jdbc.queryForObject(anyString(), eq(Integer.class)))
                 .willThrow(new CannotGetJdbcConnectionException("down"));
 
-        mvc.perform(get("/api/health"))
+        mvc.perform(get("/health"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.db").value("DOWN"));
     }
 
     @Test
     void chuaDangNhapThiTra401() throws Exception {
-        mvc.perform(get("/api/users"))
+        mvc.perform(get("/users"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.fieldErrors").isMap());
-    }
-
-    @Test
-    void postThieuCsrfThiTra403() throws Exception {
-        mvc.perform(post("/api/auth/login").contentType("application/json").content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
     }
 }

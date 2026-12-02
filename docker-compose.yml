@@ -1,0 +1,26 @@
+# Bật PostgreSQL:  docker compose up -d
+# Tắt:            docker compose down      (thêm -v để xóa sạch dữ liệu, Flyway sẽ tạo lại từ đầu)
+# Bảng và dữ liệu mẫu do Flyway bên backend tạo (backend/src/main/resources/db/migration)
+
+services:
+  db:
+    image: postgres:16
+    container_name: taman_db
+    environment:
+      POSTGRES_DB: taman
+      POSTGRES_USER: taman
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-taman}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taman -d taman"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

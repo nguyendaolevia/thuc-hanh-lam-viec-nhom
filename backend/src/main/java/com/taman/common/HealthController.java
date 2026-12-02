@@ -17,7 +17,7 @@ public class HealthController {
         this.jdbc = jdbc;
     }
 
-    @GetMapping("/api/health")
+    @GetMapping("/health")
     public ResponseEntity<Map<String, String>> health() {
         try {
             jdbc.queryForObject("select 1", Integer.class);
