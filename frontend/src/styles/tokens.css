@@ -1,20 +1,20 @@
 ﻿:root {
-  --bg: #f7f4ee;
-  --ink: #1e1d1a;
-  --muted: #625d54;
-  --line: #e3ddd2;
-  --line-strong: #cfc7b8;
-  --accent: #24493f;
-  --accent-hover: #1b3a32;
-  --accent-ink: #f6f1e7;
-  --accent-ink-muted: #c9d6cf;
-  --accent-soft: #e4ece6;
-  --warn: #9a3412;
-  --warn-soft: #fbece2;
-  --danger: #a8231a;
-  --danger-soft: #fbe9e7;
-  --skeleton: #ebe5da;
-  --sidebar-bg: #f0ebe2;
+  --bg: #f6f9f8;
+  --ink: #0f2922;
+  --muted: #566d66;
+  --line: #dce7e3;
+  --line-strong: #c2d4ce;
+  --accent: #0f766e;
+  --accent-hover: #0b5c55;
+  --accent-ink: #ffffff;
+  --accent-ink-muted: #d1ebe6;
+  --accent-soft: #e6f4f0;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --skeleton: #e4efec;
+  --sidebar-bg: #ffffff;
 
   --radius: 14px;
   --radius-btn: 10px;
@@ -106,3 +106,4 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
