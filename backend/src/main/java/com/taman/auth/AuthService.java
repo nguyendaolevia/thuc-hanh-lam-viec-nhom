@@ -46,7 +46,7 @@ public class AuthService {
         }
         if (!user.isActive()) {
             throw new ApiException(HttpStatus.LOCKED, "ACCOUNT_LOCKED",
-                    "Tài khoản đang bị khóa, vui lòng liên hệ quản trị viên");
+                    "Tài khoản đang bị khóa. Vui lòng liên hệ quầy tiếp nhận hoặc Hotline 1900 1234");
         }
         user.setLastLoginAt(Instant.now());
         return user;

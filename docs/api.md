@@ -37,25 +37,34 @@ Quy ước chung:
 
 ## 2. Quản lý tài khoản & Phân quyền (`UI-12`)
 
+Chỉ quản trị viên, trừ `GET /users?role=DOCTOR` (nhân viên / bác sĩ dùng cho ô chọn bác sĩ, chỉ trả bác sĩ đang hoạt động cùng khoa, không có `profileCode`, `phone`).
+Mật khẩu tạm do máy chủ sinh, chỉ trả **một lần** trong phản hồi, không lưu ở danh sách hay nhật ký.
+
 ### `GET /users` — Danh sách tài khoản
-- **Dữ liệu gửi:** Query `?role=&keyword=&page=1&limit=20`
-- **Dữ liệu nhận (200):** `{ "items": [ { "id": "string", "username": "string", "fullName": "string", "role": "string", "isActive": true } ], "total": 0 }`
-- **Lỗi có thể gặp:** `401` (`UNAUTHORIZED`), `403` (`FORBIDDEN`)
+- **Query:** `?role=PATIENT|DOCTOR|STAFF|ADMIN&keyword=&isActive=true|false&page=1&limit=20` (`keyword` khớp tên đăng nhập, họ tên, mã hồ sơ; gõ `BN-00002` hay `BN00002` đều được)
+- **200:** `{ "items": [ { "id", "username", "fullName", "role", "isActive", "departmentName", "profileCode", "phone", "mustChangePassword", "lockedReason", "lastLoginAt" } ], "total": 0 }`
+- **Lỗi:** `401`, `403` (`FORBIDDEN`)
+
+### `GET /users/profile-lookup?role=&code=` — Đối chiếu mã hồ sơ trước khi cấp
+- Bệnh nhân: mã bệnh nhân đã có (`BN00001`). Bác sĩ / nhân viên / quản trị: mã nhân viên mới (`NV0128`).
+- **200 (bệnh nhân):** `{ "patientId", "profileCode", "fullName", "phone", "role", "departmentId" }` · **200 (nhân viên):** `{ "profileCode", "role" }`
+- **Lỗi:** `400` (`PROFILE_ROLE_MISMATCH` — mã bệnh nhân mà chọn vai trò bác sĩ, hoặc ngược lại), `404` (`PROFILE_NOT_FOUND`), `409` (`PROFILE_ALREADY_LINKED`)
 
 ### `POST /users` — Cấp tài khoản
-- **Dữ liệu gửi:** `{ "username": "string", "password": "string", "fullName": "string", "role": "PATIENT | DOCTOR | STAFF | ADMIN" }`
-- **Dữ liệu nhận (201):** `{ "id": "string", "username": "string", "role": "string", "isActive": true }`
-- **Lỗi có thể gặp:** `400` (`VALIDATION_ERROR`), `403` (`FORBIDDEN`), `409` (`USERNAME_EXISTS`)
+- **Gửi:** `{ "username", "role", "profileCode", "fullName" (bắt buộc nếu không phải bệnh nhân), "phone"?, "departmentId"? }`
+- **201:** `{ "id", "username", "fullName", "role", "isActive": true, "mustChangePassword": true, "profileCode", "temporaryPassword" }`
+- **Lỗi:** `400` (`VALIDATION_ERROR` + `fieldErrors`, `PROFILE_ROLE_MISMATCH`), `404` (`PROFILE_NOT_FOUND`), `409` (`USERNAME_EXISTS` / `PROFILE_ALREADY_LINKED`)
 
-### `PATCH /users/:id/status` — Khóa / mở khóa tài khoản
-- **Dữ liệu gửi:** `{ "isActive": false }`
-- **Dữ liệu nhận (200):** `{ "id": "string", "isActive": false }`
-- **Lỗi có thể gặp:** `400` (`CANNOT_LOCK_SELF`), `403` (`FORBIDDEN`), `404` (`USER_NOT_FOUND`)
+### `PATCH /users/:id/status` — Khóa / mở khóa
+- **Gửi:** `{ "isActive": false, "reason": "bắt buộc, ≤255 ký tự" }`. Khóa thì mọi phiên của tài khoản đó bị thu hồi ngay.
+- **200:** `{ "id", "isActive" }`
+- **Lỗi:** `400` (`VALIDATION_ERROR`, `CANNOT_LOCK_SELF`), `404` (`USER_NOT_FOUND`), `409` (`LAST_ADMIN`, `STATUS_UNCHANGED`)
 
 ### `POST /users/:id/reset-password` — Đặt lại mật khẩu
-- **Dữ liệu gửi:** `{ "newPassword": "string" }`
-- **Dữ liệu nhận (200):** `{ "message": "Password reset successfully" }`
-- **Lỗi có thể gặp:** `403` (`FORBIDDEN`), `404` (`USER_NOT_FOUND`)
+- **Gửi:** `{ "reason"? }` · **200:** `{ "message", "temporaryPassword" }`. Bật bắt đổi mật khẩu, thu hồi mọi phiên.
+
+### `GET /audit-logs?userId=&page=1&limit=20` — Lịch sử quản trị
+- **200:** `{ "items": [ { "id", "at", "action": "USER_CREATE | USER_LOCK | USER_UNLOCK | USER_RESET_PASSWORD", "actorUsername", "actorName", "targetUsername", "targetProfileCode", "reason" } ], "total" }`
 
 ---
 
@@ -107,7 +116,50 @@ Quy ước chung:
 
 ---
 
-## 5. Đề xuất API Tuần 2–3 (chờ Nguyên & Giang xác nhận)
-- `GET /appointments` & `POST /appointments` — Đặt lịch và nhắc lịch tái khám (`UI-05`).
+## 5. Lịch tái khám & Đổi lịch (`UI-05`, `UI-10`)
+
+Giờ gửi lên là giờ Việt Nam (`date` = `YYYY-MM-DD`, `startTime`/`endTime` = `HH:mm`); giờ trả về là ISO UTC (`startAt`), frontend tự đổi sang Asia/Ho_Chi_Minh.
+Trạng thái lịch: `CONFIRMED` (Đã xác nhận), `COMPLETED` (Hoàn tất), `NO_SHOW` (Không đến), `CANCELLED` (Đã hủy), `REPLACED` (Đã thay thế).
+
+**Lịch hẹn** (dùng chung): `{ "id", "patientId", "patientCode", "patientName", "slotId", "doctorId", "doctorName", "departmentName", "startAt", "endAt", "location", "status", "statusReason", "preparationNote", "statusChangedAt", "statusChangedByName", "previousAppointmentId", "replacedById" }`
+
+**Đề nghị đổi lịch:** `{ "id", "status": "PENDING|APPROVED|REJECTED", "reason", "decisionReason", "createdAt", "decidedAt", "decidedByName", "newAppointmentId", "patientId", "patientCode", "patientName", "current": { "appointmentId", "startAt", "endAt", "location", "doctorName" }, "desired": { "slotId", "startAt", "endAt", "location", "doctorName", "available" } }`
+
+### Nhân viên y tế (UI-10) — chỉ thấy bệnh nhân cùng khoa; bác sĩ được xem khung / lịch của mình
+- `GET /slots?doctorId=&date=&available=true` → `[ { "id", "doctorId", "doctorName", "startAt", "endAt", "location", "isOpen", "taken" } ]`
+- `POST /slots` `{ "doctorId", "date", "startTime", "endTime", "location" }` → `201` khung. Lỗi: `400` (thiếu trường, ngày đã qua, giờ sai dạng, giờ kết thúc ≤ giờ bắt đầu), `409` `SLOT_OVERLAP` (trùng khung của bác sĩ) / `ROOM_BUSY` (phòng đã có khung trùng giờ)
+- `GET /appointments?date=&doctorId=&status=&patientId=&page=1&limit=20` → `{ "items": [lịch hẹn], "total" }`
+- `POST /appointments` → `201` lịch hẹn. Gửi `{ "patientId", "slotId", "preparationNote" }` để dùng khung có sẵn, **hoặc** `{ "patientId", "doctorId", "date", "startTime", "endTime", "location", "preparationNote" }` để tạo khung + lịch cùng lúc. Lỗi: `400`, `409` `SLOT_TAKEN` / `PATIENT_CONFLICT` / `SLOT_OVERLAP` / `ROOM_BUSY`
+- `PATCH /appointments/:id/status` `{ "status": "COMPLETED|NO_SHOW|CANCELLED", "reason" }` (hủy bắt buộc lý do) → lịch hẹn. Lỗi: `409` `INVALID_STATE` (chỉ đổi được lịch `CONFIRMED`)
+- `GET /appointments/activity?limit=50` → `[ { "id", "at", "action", "reason", "actorName", "entityType", "entityId", "patientName", "patientCode", "startAt" } ]` (khối "Kết quả và lịch sử")
+- `GET /reschedule-requests?status=PENDING` → `[đề nghị]` (mặc định chỉ đề nghị chờ duyệt)
+- `POST /reschedule-requests/:id/approve` → đề nghị. Một giao dịch: lịch cũ `REPLACED`, tạo lịch mới `CONFIRMED`, báo cho bệnh nhân. Lỗi: `409` `REQUEST_ALREADY_DECIDED` (người khác vừa xử lý) / `SLOT_TAKEN` / `PATIENT_CONFLICT`; khi lỗi thì không có gì thay đổi
+- `POST /reschedule-requests/:id/reject` `{ "reason" }` (bắt buộc, ≤500) → đề nghị
+
+### Bệnh nhân (UI-05, UI-02)
+- `GET /me/appointments` → `[ lịch hẹn + "latestRequest": đề nghị | null ]`, mới nhất trước
+- `GET /me/appointments/:id/available-slots` → khung trống trong tương lai của bác sĩ đang phụ trách
+- `POST /me/appointments/:id/reschedule-requests` `{ "desiredSlotId", "reason" }` (lý do 1–500 ký tự sau khi bỏ khoảng trắng) → `201` đề nghị. Lỗi: `400`, `409` `PENDING_REQUEST_EXISTS` / `INVALID_STATE`
+- `POST /me/reminders/sync` → `{ "created": 0 }`. Gọi khi mở Tổng quan / Thông báo để có ngay lời nhắc lịch trong 24 giờ (máy chủ cũng tự chạy 5 phút một lần)
+
+### Thông báo do module lịch tạo (Thư hiển thị ở UI-07)
+| `type` | `source_type` / `source_id` | Khi nào |
+|---|---|---|
+| `APPOINTMENT_CREATED` | `APPOINTMENT` / id lịch | Nhân viên lập lịch |
+| `APPOINTMENT_REMINDER` (`milestone` = `T-24H`) | `APPOINTMENT` / id lịch | Lịch còn dưới 24 giờ |
+| `APPOINTMENT_CHANGED` | `APPOINTMENT` / id lịch | Lịch bị hủy |
+| `RESCHEDULE_RESULT` | `RESCHEDULE_REQUEST` / id đề nghị | Chấp thuận / từ chối |
+
+Lịch bị thay thế hoặc hủy thì mọi thông báo của lịch đó có `is_expired = true`, hiện nhãn "Hết hiệu lực". Liên kết "Xem lịch hiện hành": lấy `replacedById` của lịch cũ qua `GET /me/appointments`.
+
+---
+
+## 6. Dùng chung cho mọi module (backend)
+- `AccessGuard`: `requireRole(...)`, `checkPatient(patientId)` (403 nếu không được xem), `currentPatientId()` (bệnh nhân đang đăng nhập), `departmentOf(userId)`.
+- `NotificationService.send(userId, type, title, sourceType, sourceId)`: gửi trùng tự bỏ qua; tiêu đề không ghi nội dung khám. `expireBySource(sourceType, sourceId)`.
+- `AuditService.record(actorId, action, entityType, entityId, reason)`: không ghi mật khẩu, token, nội dung khám.
+- Flyway đã dùng tới `V4`; người sau đặt `V5__...`, `V6__...` và báo nhóm trước khi đẩy để không trùng số.
+
+## 7. Đề xuất khác
 - `GET /patients/:id/executions` — Lịch sử tuân thủ / thực hiện kế hoạch theo thời gian.
 - `GET /reports/adherence` — Thống kê tỷ lệ tái khám và tuân thủ chăm sóc cho quản lý/bác sĩ.
