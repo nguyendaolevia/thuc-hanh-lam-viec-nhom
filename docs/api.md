@@ -2,17 +2,20 @@
 
 Quy ước chung:
 - Base URL: `/api/v1`
-- Header xác thực (trừ login): `Authorization: Bearer <token>`
-- Định dạng phản hồi lỗi chuẩn: `{ "code": "ERROR_CODE", "message": "Mô tả lỗi" }`
+- Header xác thực (trừ login): `Authorization: Bearer <token>` — token là mã phiên lưu ở máy chủ (Postgres), hết hạn sau 30 phút không dùng
+- Định dạng phản hồi lỗi chuẩn: `{ "code": "ERROR_CODE", "message": "Mô tả lỗi", "fieldErrors": { "tenTruong": "lỗi" } }`
+- Id trả về dạng chuỗi
+- Tài khoản đang bị buộc đổi mật khẩu gọi API khác `/auth/me`, `/auth/change-password`, `/auth/logout` → `403` (`PASSWORD_CHANGE_REQUIRED`)
+- Kiểm tra máy chủ: `GET /health` → `{ "status": "OK", "db": "UP" }` (không cần đăng nhập)
 
 ---
 
 ## 1. Xác thực & Tài khoản (`UI-01`)
 
-### `POST /api/auth/login` — Đăng nhập
+### `POST /auth/login` — Đăng nhập
 - **Dữ liệu gửi:** `{ "username": "string", "password": "string" }`
-- **Dữ liệu nhận (200):** `{ "accessToken": "string", "role": "PATIENT | DOCTOR | STAFF | ADMIN", "user": { "id": "string", "fullName": "string" } }`
-- **Lỗi có thể gặp:** `400` (`INVALID_INPUT`), `401` (`INVALID_CREDENTIALS`), `423` (`ACCOUNT_LOCKED`)
+- **Dữ liệu nhận (200):** `{ "accessToken": "string", "role": "PATIENT | DOCTOR | STAFF | ADMIN", "mustChangePassword": false, "user": { "id": "string", "username": "string", "fullName": "string" } }`
+- **Lỗi có thể gặp:** `400` (`VALIDATION_ERROR`), `401` (`INVALID_CREDENTIALS`), `423` (`ACCOUNT_LOCKED`)
 
 ### `POST /auth/logout` — Đăng xuất
 - **Dữ liệu gửi:** `{}` (hoặc refresh token nếu có)
@@ -21,12 +24,13 @@ Quy ước chung:
 
 ### `GET /auth/me` — Xem tài khoản đang đăng nhập
 - **Dữ liệu gửi:** Không có body (cần Bearer token)
-- **Dữ liệu nhận (200):** `{ "id": "string", "username": "string", "fullName": "string", "role": "string" }`
+- **Dữ liệu nhận (200):** `{ "id": "string", "username": "string", "fullName": "string", "role": "string", "mustChangePassword": false }`
 - **Lỗi có thể gặp:** `401` (`UNAUTHORIZED`)
 
 ### `POST /auth/change-password` — Đổi mật khẩu
 - **Dữ liệu gửi:** `{ "currentPassword": "string", "newPassword": "string" }`
 - **Dữ liệu nhận (200):** `{ "message": "Password updated" }`
+- **Quy tắc mật khẩu:** tối thiểu 10 ký tự, có cả chữ và số. Đổi xong thì các máy khác đang đăng nhập bị đăng xuất, máy hiện tại giữ nguyên.
 - **Lỗi có thể gặp:** `400` (`WEAK_PASSWORD` / `SAME_PASSWORD`), `401` (`WRONG_PASSWORD`)
 
 ---
@@ -91,7 +95,7 @@ Quy ước chung:
 - **Dữ liệu nhận (200):** `{ "planId": "string", "patientId": "string", "status": "DRAFT | ACTIVE | COMPLETED", "items": [ { "id": "string", "title": "string", "schedule": "string", "completed": false } ] }`
 - **Lỗi có thể gặp:** `401` (`UNAUTHORIZED`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
 
-### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-09`)
+### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-08`)
 - **Dữ liệu gửi:** `{ "planId": "string", "effectiveDate": "YYYY-MM-DD" }`
 - **Dữ liệu nhận (200):** `{ "planId": "string", "status": "ACTIVE", "publishedAt": "ISO_DATE" }`
 - **Lỗi có thể gặp:** `400` (`EMPTY_PLAN` / `INVALID_STATE`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
