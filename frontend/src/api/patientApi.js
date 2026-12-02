@@ -1,0 +1,138 @@
+﻿import { USE_MOCK, delay, createApiError, requestApi, mockAccounts, mockPatients } from "./client";
+
+export const patientApi = {
+  async getDoctors() {
+    if (!USE_MOCK) {
+      const data = await requestApi("/users?role=DOCTOR&page=1&limit=100", {
+        method: "GET",
+      });
+      return data?.items || [];
+    }
+
+    await delay(200);
+    return mockAccounts
+      .filter((u) => u.role === "DOCTOR" && u.isActive !== false)
+      .map((u) => ({
+        id: u.id,
+        fullName: u.fullName,
+        username: u.username,
+      }));
+  },
+
+  async list({ q = "", doctorId = "", page = 1, limit = 20 } = {}) {
+    if (!USE_MOCK) {
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (doctorId) params.set("doctorId", doctorId);
+      params.set("page", String(page));
+      params.set("limit", String(limit));
+      return requestApi(`/patients?${params.toString()}`, { method: "GET" });
+    }
+
+    await delay(300);
+    const query = String(q || "").trim().toLowerCase();
+    const filtered = mockPatients.filter((p) => {
+      const matchDoc = !doctorId || p.assignedDoctorId === doctorId;
+      const matchQuery =
+        !query ||
+        String(p.code || "").toLowerCase().includes(query) ||
+        String(p.fullName || "").toLowerCase().includes(query);
+      return matchDoc && matchQuery;
+    });
+
+    const start = (page - 1) * limit;
+    const items = filtered.slice(start, start + limit).map((p) => ({
+      id: p.id,
+      code: p.code,
+      fullName: p.fullName,
+      dateOfBirth: p.dateOfBirth,
+      gender: p.gender,
+      phone: p.phone,
+      address: p.address,
+      notes: p.notes || "",
+      assignedDoctorId: p.assignedDoctorId ?? null,
+    }));
+
+    return { items, total: filtered.length };
+  },
+
+  async create({ fullName, dateOfBirth, gender, phone, address, assignedDoctorId = null }) {
+    if (!USE_MOCK) {
+      return requestApi("/patients", {
+        method: "POST",
+        body: JSON.stringify({ fullName, dateOfBirth, gender, phone, address }),
+      });
+    }
+
+    await delay(350);
+    const nextNum = String(mockPatients.length + 1).padStart(3, "0");
+    const created = {
+      id: `pat-${Date.now()}`,
+      code: `BN${nextNum}`,
+      fullName: fullName.trim(),
+      dateOfBirth,
+      gender,
+      phone: phone.trim(),
+      address: address.trim(),
+      notes: "",
+      assignedDoctorId: assignedDoctorId || null,
+    };
+    mockPatients.unshift(created);
+
+    return {
+      id: created.id,
+      code: created.code,
+      fullName: created.fullName,
+    };
+  },
+
+  async update(id, { fullName, phone, address, notes = "", dateOfBirth, gender }) {
+    if (!USE_MOCK) {
+      return requestApi(`/patients/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ fullName, phone, address, notes }),
+      });
+    }
+
+    await delay(350);
+    const target = mockPatients.find((p) => p.id === id);
+    if (!target) {
+      throw createApiError(404, "PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
+    }
+
+    target.fullName = fullName.trim();
+    target.phone = phone.trim();
+    target.address = address.trim();
+    target.notes = notes;
+    if (dateOfBirth) target.dateOfBirth = dateOfBirth;
+    if (gender) target.gender = gender;
+
+    return {
+      id: target.id,
+      fullName: target.fullName,
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async assignDoctor(id, { doctorId }) {
+    if (!USE_MOCK) {
+      return requestApi(`/patients/${id}/assign-doctor`, {
+        method: "PATCH",
+        body: JSON.stringify({ doctorId }),
+      });
+    }
+
+    await delay(300);
+    const target = mockPatients.find((p) => p.id === id);
+    if (!target) {
+      throw createApiError(404, "PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
+    }
+
+    target.assignedDoctorId = doctorId || null;
+    return {
+      patientId: target.id,
+      doctorId: target.assignedDoctorId,
+      assignedAt: new Date().toISOString(),
+    };
+  },
+};
