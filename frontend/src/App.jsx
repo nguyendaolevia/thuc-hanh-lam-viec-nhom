@@ -1,7 +1,7 @@
 ﻿import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { MainLayout } from "./layouts/MainLayout";
-import { authApi, ROLE_HOME_PATH, setAccessToken } from "./api";
+import { authApi, ROLE_HOME_PATH, setAccessToken, SESSION_EVENT } from "./api";
 import { SCREENS } from "./pages/Pages";
 import { Button } from "./components/Button";
 import { StateBlock } from "./components/StateBlock";
@@ -23,6 +23,15 @@ import {
 
 const AuthContext = createContext(null);
 
+const ROLE_LABEL = {
+  PATIENT: "Bệnh nhân",
+  DOCTOR: "Bác sĩ",
+  STAFF: "Nhân viên y tế",
+  ADMIN: "Quản trị viên",
+};
+
+const homeOf = (user) => ROLE_HOME_PATH[user?.role] || "/ui-02";
+
 export function useAuth() {
   return useContext(AuthContext);
 }
@@ -34,7 +43,7 @@ function ForbiddenView({ currentRole }) {
       <StateBlock
         status="error"
         errorTitle="403 — Không có quyền truy cập"
-        errorMessage={`Tài khoản có vai trò ${currentRole} không có quyền truy cập màn hình này.`}
+        errorMessage={`Tài khoản ${ROLE_LABEL[currentRole] || currentRole} không có quyền truy cập màn hình này.`}
       />
       <div style={{ marginTop: "16px" }}>
         <Link to={homePath}>
@@ -61,7 +70,8 @@ function ProtectedRoute({ allowedRoles, children }) {
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || currentUser.mustChangePassword) {
+    // Chưa đăng nhập, hoặc còn phải đổi mật khẩu: UI-01 lo cả hai.
     return <Navigate to="/ui-01" replace />;
   }
 
@@ -80,6 +90,7 @@ function AppRoutes() {
   const navigate = useNavigate();
   const [currentUser, setCurrentUser] = useState(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [sessionNotice, setSessionNotice] = useState("");
 
   const refreshMe = useCallback(async () => {
     setLoadingAuth(true);
@@ -99,17 +110,43 @@ function AppRoutes() {
     refreshMe();
   }, [refreshMe]);
 
+  // Máy chủ báo phiên hết hạn / bị thu hồi, hoặc tài khoản phải đổi mật khẩu → về UI-01.
+  useEffect(() => {
+    function onSession(event) {
+      if (event.detail?.reason === "password") {
+        refreshMe().then(() => navigate("/ui-01", { replace: true }));
+        return;
+      }
+      setSessionNotice("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.");
+      setCurrentUser(null);
+      navigate("/ui-01", { replace: true });
+    }
+    window.addEventListener(SESSION_EVENT, onSession);
+    return () => window.removeEventListener(SESSION_EVENT, onSession);
+  }, [navigate, refreshMe]);
+
   async function handleLoginSuccess(loginPayload) {
     if (loginPayload?.accessToken) {
       setAccessToken(loginPayload.accessToken);
     }
+    setSessionNotice("");
     const me = await refreshMe();
-    const targetRole = me?.role || loginPayload?.role || "PATIENT";
-    navigate(ROLE_HOME_PATH[targetRole] || "/ui-02", { replace: true });
+    if (!me) {
+      throw new Error("Không tải được thông tin tài khoản. Vui lòng thử lại.");
+    }
+    // Còn phải đổi mật khẩu thì ở lại UI-01, màn này tự chuyển sang bước đổi mật khẩu.
+    if (!me.mustChangePassword) {
+      navigate(homeOf(me), { replace: true });
+    }
   }
 
   async function handleLogout() {
-    await authApi.logout();
+    try {
+      await authApi.logout();
+    } catch {
+      setAccessToken(null);
+    }
+    setSessionNotice("");
     setCurrentUser(null);
     navigate("/ui-01", { replace: true });
   }
@@ -152,7 +189,19 @@ function AppRoutes() {
         />
         <Route
           path="/ui-01"
-          element={<Ui01LoginPage onLoginSuccess={handleLoginSuccess} />}
+          element={
+            currentUser && !currentUser.mustChangePassword ? (
+              <Navigate to={homeOf(currentUser)} replace />
+            ) : (
+              <Ui01LoginPage
+                onLoginSuccess={handleLoginSuccess}
+                sessionNotice={sessionNotice}
+                forceChangeUser={currentUser?.mustChangePassword ? currentUser : null}
+                onPasswordChanged={() => setCurrentUser(null)}
+                onSwitchAccount={handleLogout}
+              />
+            )
+          }
         />
 
         <Route

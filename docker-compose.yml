@@ -1,5 +1,11 @@
-# Bật PostgreSQL:  docker compose up -d
-# Tắt:            docker compose down      (thêm -v để xóa sạch dữ liệu, Flyway sẽ tạo lại từ đầu)
+# Máy dev (chỉ bật PostgreSQL, backend và frontend chạy tay):
+#   docker compose up -d
+#   docker compose down        (thêm -v để xóa sạch dữ liệu, Flyway sẽ tạo lại từ đầu)
+#
+# Bản demo (DB + backend + frontend qua HTTPS, xem docs/demo.md):
+#   docker compose --profile demo up -d --build
+#   mở https://localhost  (http://localhost tự chuyển sang https)
+#
 # Bảng và dữ liệu mẫu do Flyway bên backend tạo (backend/src/main/resources/db/migration)
 
 services:
@@ -21,6 +27,37 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    profiles: ["demo"]
+    build: ./backend
+    container_name: taman_backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/taman
+      DB_USER: taman
+      DB_PASSWORD: ${DB_PASSWORD:-taman}
+      CORS_ORIGINS: https://localhost
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      TZ: Asia/Ho_Chi_Minh
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    profiles: ["demo"]
+    build: ./frontend
+    container_name: taman_web
+    environment:
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/certs:/etc/nginx/certs
+    depends_on:
+      - backend
+    restart: unless-stopped
 
 volumes:
   pgdata:

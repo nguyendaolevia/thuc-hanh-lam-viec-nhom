@@ -26,7 +26,7 @@ export const authApi = {
       throw createApiError(
         423,
         "ACCOUNT_LOCKED",
-        "Tài khoản đang bị khóa, vui lòng liên hệ quản trị viên"
+        "Tài khoản đang bị khóa. Vui lòng liên hệ quầy tiếp nhận hoặc Hotline 1900 1234"
       );
     }
 
@@ -77,6 +77,7 @@ export const authApi = {
       username: acc.username,
       fullName: acc.fullName,
       role: acc.role,
+      mustChangePassword: Boolean(acc.mustChangePassword || acc.status === "PENDING_PASSWORD"),
     };
   },
 

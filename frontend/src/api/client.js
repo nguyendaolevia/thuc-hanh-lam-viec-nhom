@@ -43,24 +43,58 @@ export function setAccessToken(token) {
   }
 }
 
+/**
+ * Sự kiện phát ra khi máy chủ báo phiên không còn dùng được.
+ * detail.reason: "expired" (hết hạn / bị thu hồi) hoặc "password" (phải đổi mật khẩu trước).
+ * App.jsx nghe sự kiện này để đưa người dùng về UI-01.
+ */
+export const SESSION_EVENT = "taman:session";
+
+function emitSession(reason) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail: { reason } }));
+  }
+}
+
 export async function requestApi(path, options = {}) {
   const token = getAccessToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    throw createApiError(
+      0,
+      "NETWORK_ERROR",
+      "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại."
+    );
+  }
 
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
+    // WRONG_PASSWORD, INVALID_CREDENTIALS cũng là 401 nhưng không phải hết phiên.
+    if (response.status === 401 && payload?.code === "UNAUTHORIZED" && token) {
+      setAccessToken(null);
+      emitSession("expired");
+    } else if (response.status === 403 && payload?.code === "PASSWORD_CHANGE_REQUIRED") {
+      emitSession("password");
+    }
+
+    const fallback =
+      response.status >= 500
+        ? "Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại sau."
+        : "Không thể xử lý yêu cầu. Vui lòng thử lại.";
     throw createApiError(
       response.status,
       payload?.code || `HTTP_${response.status}`,
-      payload?.message || "Lỗi gọi máy chủ",
+      payload?.message || fallback,
       payload?.fieldErrors || {}
     );
   }

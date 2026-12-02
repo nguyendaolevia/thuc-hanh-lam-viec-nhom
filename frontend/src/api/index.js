@@ -1,4 +1,4 @@
-﻿export { TIMEZONE, formatVietnamDateTime, ROLE_HOME_PATH, getAccessToken, setAccessToken, USE_MOCK } from "./client";
+﻿export { TIMEZONE, formatVietnamDateTime, ROLE_HOME_PATH, getAccessToken, setAccessToken, USE_MOCK, SESSION_EVENT } from "./client";
 export { authApi } from "./authApi";
 export { userApi } from "./userApi";
 export { patientApi } from "./patientApi";

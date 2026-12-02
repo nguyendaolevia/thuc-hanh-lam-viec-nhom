@@ -1,0 +1,455 @@
+/* UI-01 — theo Figma "UI sau khi đồng bộ": "UI-01 · Đăng nhập", "UI-01 · Đổi mật khẩu lần đầu". */
+
+.lg {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.lg-top {
+  height: 72px;
+  padding: 0 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  background: var(--card, #fff);
+  border-bottom: 1px solid var(--line);
+}
+
+.lg-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lg-brand__mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lg-brand__name {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lg-brand__sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.lg-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lg-help svg {
+  color: var(--accent);
+}
+
+.lg-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+}
+
+.lg-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 96px 96px 56px;
+  background: var(--accent-soft);
+}
+
+.lg-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--space-4);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-hover);
+}
+
+.lg-eyebrow::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.lg-intro h1 {
+  max-width: 440px;
+  margin: 0 0 var(--space-6);
+  font-size: 28px;
+  line-height: 38px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lg-lead {
+  max-width: 440px;
+  margin: 0 0 var(--space-6);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+.lg-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lg-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.lg-features__icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--card, #fff);
+  color: var(--ink);
+}
+
+.lg-features strong {
+  display: block;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lg-features span {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+
+.lg-trust {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.lg-trust svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.lg-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-10) var(--space-6);
+}
+
+.lg-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 40px;
+  background: var(--card, #fff);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.lg-card h2 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lg-card__sub {
+  margin: 0 0 var(--space-6);
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.lg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lg-field label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.lg-control {
+  position: relative;
+}
+
+.lg-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card, #fff);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.lg-input--pw {
+  padding-right: 48px;
+}
+
+.lg-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.lg-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.lg-input:disabled {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.lg-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lg-eye:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.lg-eye:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.lg-hint,
+.lg-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lg-hint {
+  color: var(--muted);
+}
+
+.lg-error {
+  color: var(--danger);
+}
+
+.lg-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lg-submit:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.lg-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lg-submit:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.lg-box {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.lg-box {
+  margin-bottom: var(--space-4);
+}
+
+.lg-form + .lg-box {
+  margin: var(--space-6) 0 0;
+}
+
+.lg-box svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.lg-box strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+
+.lg-box--info {
+  background: var(--info-soft, #e8f0fb);
+  color: var(--ink);
+}
+
+.lg-box--info svg,
+.lg-box--info strong {
+  color: var(--info, #1d5fbf);
+}
+
+.lg-box--warn {
+  margin-bottom: var(--space-6);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+
+.lg-box--warn svg {
+  color: var(--warn);
+}
+
+.lg-box--error {
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+
+.lg-box--error svg,
+.lg-box--error strong {
+  color: var(--danger);
+}
+
+.lg-box--success {
+  background: var(--success-soft, #e7f5ec);
+  color: var(--ink);
+}
+
+.lg-box--success svg {
+  color: var(--success, #15803d);
+}
+
+.lg-foot {
+  margin: var(--space-6) 0 0;
+  font-size: 14px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.lg-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.lg-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1100px) {
+  .lg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lg-intro {
+    padding: var(--space-10) var(--space-6);
+  }
+
+  .lg-main {
+    order: -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .lg-top {
+    padding: 0 var(--space-4);
+  }
+
+  .lg-help__lead {
+    display: none;
+  }
+
+  .lg-main {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .lg-card {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .lg-card h2 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .lg-intro h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
