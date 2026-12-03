@@ -65,9 +65,9 @@ export function Ui02Page() {
             style={{
               padding: "9px 16px",
               borderRadius: "8px",
-              border: "1px solid var(--border-subtle, #e2ddd2)",
+              border: "1px solid var(--line, #dce4e2)",
               background: "#ffffff",
-              color: "var(--text-primary, #1e1d1a)",
+              color: "var(--ink, #1a2e2b)",
               fontWeight: 600,
               cursor: "pointer",
             }}
@@ -110,7 +110,7 @@ export function Ui02Page() {
               margin: "0 0 4px",
               fontSize: "26px",
               fontWeight: 700,
-              color: "var(--text-primary, #1e1d1a)",
+              color: "var(--ink, #1a2e2b)",
               lineHeight: 1.25,
             }}
           >
@@ -120,7 +120,7 @@ export function Ui02Page() {
             style={{
               margin: 0,
               fontSize: "13.5px",
-              color: "var(--text-secondary, #57534e)",
+              color: "var(--muted, #4a5e5b)",
             }}
           >
             {data?.dateLabel || "Thứ Tư, 28/10/2026"} · Thông tin dưới đây chỉ thuộc hồ sơ của bạn.
@@ -137,9 +137,9 @@ export function Ui02Page() {
             gap: "7px",
             padding: "8px 14px",
             borderRadius: "9px",
-            border: "1px solid var(--border-subtle, #e2ddd2)",
+            border: "1px solid var(--line, #dce4e2)",
             background: "#ffffff",
-            color: "var(--text-primary, #1e1d1a)",
+            color: "var(--ink, #1a2e2b)",
             fontSize: "13px",
             fontWeight: 600,
             cursor: refreshing ? "not-allowed" : "pointer",
@@ -177,7 +177,7 @@ export function Ui02Page() {
       {appt ? (
         <section
           style={{
-            background: "var(--accent-primary, #24493f)",
+            background: "var(--accent, #0f766e)",
             color: "#ffffff",
             borderRadius: "14px",
             padding: "20px 22px",
@@ -286,7 +286,7 @@ export function Ui02Page() {
                 borderRadius: "9px",
                 border: "none",
                 background: "#ffffff",
-                color: "var(--text-primary, #1e1d1a)",
+                color: "var(--ink, #1a2e2b)",
                 fontSize: "13.5px",
                 fontWeight: 600,
                 cursor: "pointer",
@@ -338,7 +338,7 @@ export function Ui02Page() {
         <section
           style={{
             background: "#ffffff",
-            border: "1px solid var(--border-subtle, #e2ddd2)",
+            border: "1px solid var(--line, #dce4e2)",
             borderRadius: "14px",
             padding: "20px",
             display: "flex",
@@ -362,13 +362,13 @@ export function Ui02Page() {
                   margin: "0 0 2px",
                   fontSize: "17px",
                   fontWeight: 700,
-                  color: "var(--text-primary, #1e1d1a)",
+                  color: "var(--ink, #1a2e2b)",
                 }}
               >
                 Việc chăm sóc hôm nay
               </h2>
               {care && (
-                <div style={{ fontSize: "13px", color: "var(--text-secondary, #57534e)" }}>
+                <div style={{ fontSize: "13px", color: "var(--muted, #4a5e5b)" }}>
                   Kế hoạch “{care.title}” · Phiên bản {care.version} · {care.doctorName}
                 </div>
               )}
@@ -382,8 +382,8 @@ export function Ui02Page() {
                   gap: "6px",
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  background: "var(--accent-soft, #e6efe9)",
-                  color: "var(--accent-primary, #24493f)",
+                  background: "var(--accent-soft, #e3f2ef)",
+                  color: "var(--accent, #0f766e)",
                   fontSize: "12px",
                   fontWeight: 600,
                 }}
@@ -393,7 +393,7 @@ export function Ui02Page() {
                     width: "6px",
                     height: "6px",
                     borderRadius: "50%",
-                    background: "var(--accent-primary, #24493f)",
+                    background: "var(--accent, #0f766e)",
                   }}
                 />
                 {care.completedCount}/{care.totalCount} đã ghi nhận
@@ -419,10 +419,10 @@ export function Ui02Page() {
                     justifyContent: "space-between",
                     gap: "10px",
                     padding: "13px 0",
-                    borderTop: "1px solid var(--border-subtle, #e2ddd2)",
+                    borderTop: "1px solid var(--line, #dce4e2)",
                     borderBottom:
                       idx === care.items.length - 1
-                        ? "1px solid var(--border-subtle, #e2ddd2)"
+                        ? "1px solid var(--line, #dce4e2)"
                         : "none",
                   }}
                 >
@@ -431,7 +431,7 @@ export function Ui02Page() {
                       style={{
                         fontSize: "13px",
                         fontWeight: 600,
-                        color: "var(--text-secondary, #57534e)",
+                        color: "var(--muted, #4a5e5b)",
                         minWidth: "42px",
                         paddingTop: "2px",
                       }}
@@ -443,7 +443,7 @@ export function Ui02Page() {
                         style={{
                           fontSize: "14px",
                           fontWeight: 600,
-                          color: "var(--text-primary, #1e1d1a)",
+                          color: "var(--ink, #1a2e2b)",
                         }}
                       >
                         {item.title}
@@ -451,7 +451,7 @@ export function Ui02Page() {
                       <div
                         style={{
                           fontSize: "12.5px",
-                          color: "var(--text-muted, #78716c)",
+                          color: "#6b7d7a",
                           marginTop: "2px",
                         }}
                       >
@@ -504,13 +504,13 @@ export function Ui02Page() {
                           gap: "5px",
                           padding: "3px 9px",
                           borderRadius: "999px",
-                          background: "var(--bg-subtle, #f1ede4)",
-                          color: "var(--text-secondary, #57534e)",
+                          background: "#eef3f1",
+                          color: "var(--muted, #4a5e5b)",
                           fontSize: "11.5px",
                           fontWeight: 600,
                         }}
                       >
-                        <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "#78716c" }} />
+                        <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "#6b7d7a" }} />
                         Chưa ghi nhận
                       </span>
                     )}
@@ -520,7 +520,7 @@ export function Ui02Page() {
             </div>
           )}
 
-          <div style={{ fontSize: "12px", color: "var(--text-muted, #78716c)" }}>
+          <div style={{ fontSize: "12px", color: "#6b7d7a" }}>
             “Bạn tự ghi” là thông tin bạn tự khai, không thay cho đánh giá của bác sĩ.
           </div>
 
@@ -532,7 +532,7 @@ export function Ui02Page() {
                 background: "none",
                 border: "none",
                 padding: 0,
-                color: "var(--accent-primary, #24493f)",
+                color: "var(--accent, #0f766e)",
                 fontSize: "13.5px",
                 fontWeight: 600,
                 cursor: "pointer",
@@ -553,7 +553,7 @@ export function Ui02Page() {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--border-subtle, #e2ddd2)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "14px",
               padding: "20px",
               display: "flex",
@@ -567,7 +567,7 @@ export function Ui02Page() {
                 margin: 0,
                 fontSize: "17px",
                 fontWeight: 700,
-                color: "var(--text-primary, #1e1d1a)",
+                color: "var(--ink, #1a2e2b)",
               }}
             >
               Yêu cầu hỗ trợ
@@ -582,30 +582,30 @@ export function Ui02Page() {
             >
               <div
                 style={{
-                  background: "var(--bg-subtle, #f1ede4)",
+                  background: "#eef3f1",
                   borderRadius: "10px",
                   padding: "12px 14px",
                 }}
               >
-                <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary, #1e1d1a)" }}>
+                <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   {support?.waitingCount ?? 0}
                 </div>
-                <div style={{ fontSize: "12.5px", color: "var(--text-secondary, #57534e)" }}>
+                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                   Chờ tiếp nhận
                 </div>
               </div>
 
               <div
                 style={{
-                  background: "var(--bg-subtle, #f1ede4)",
+                  background: "#eef3f1",
                   borderRadius: "10px",
                   padding: "12px 14px",
                 }}
               >
-                <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary, #1e1d1a)" }}>
+                <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   {support?.inProgressCount ?? 0}
                 </div>
-                <div style={{ fontSize: "12.5px", color: "var(--text-secondary, #57534e)" }}>
+                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                   Đang xử lý
                 </div>
               </div>
@@ -614,17 +614,17 @@ export function Ui02Page() {
             {support?.latestReply && (
               <div
                 style={{
-                  borderLeft: "3px solid var(--accent-primary, #24493f)",
+                  borderLeft: "3px solid var(--accent, #0f766e)",
                   paddingLeft: "10px",
                   display: "flex",
                   flexDirection: "column",
                   gap: "2px",
                 }}
               >
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary, #1e1d1a)" }}>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   {support.latestReply.code} · {support.latestReply.title}
                 </div>
-                <div style={{ fontSize: "12.5px", color: "var(--text-secondary, #57534e)", lineHeight: 1.4 }}>
+                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)", lineHeight: 1.4 }}>
                   {support.latestReply.excerpt}
                 </div>
               </div>
@@ -638,7 +638,7 @@ export function Ui02Page() {
                   padding: "9px 14px",
                   borderRadius: "8px",
                   border: "none",
-                  background: "var(--accent-primary, #24493f)",
+                  background: "var(--accent, #0f766e)",
                   color: "#ffffff",
                   fontSize: "13px",
                   fontWeight: 600,
@@ -655,7 +655,7 @@ export function Ui02Page() {
                   background: "none",
                   border: "none",
                   padding: 0,
-                  color: "var(--accent-primary, #24493f)",
+                  color: "var(--accent, #0f766e)",
                   fontSize: "13px",
                   fontWeight: 600,
                   cursor: "pointer",
@@ -670,7 +670,7 @@ export function Ui02Page() {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--border-subtle, #e2ddd2)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "14px",
               padding: "20px",
               display: "flex",
@@ -692,7 +692,7 @@ export function Ui02Page() {
                   margin: 0,
                   fontSize: "17px",
                   fontWeight: 700,
-                  color: "var(--text-primary, #1e1d1a)",
+                  color: "var(--ink, #1a2e2b)",
                 }}
               >
                 Thông báo
@@ -704,8 +704,8 @@ export function Ui02Page() {
                   gap: "5px",
                   padding: "3px 10px",
                   borderRadius: "999px",
-                  background: "var(--accent-soft, #e6efe9)",
-                  color: "var(--accent-primary, #24493f)",
+                  background: "var(--accent-soft, #e3f2ef)",
+                  color: "var(--accent, #0f766e)",
                   fontSize: "12px",
                   fontWeight: 600,
                 }}
@@ -715,7 +715,7 @@ export function Ui02Page() {
                     width: "6px",
                     height: "6px",
                     borderRadius: "50%",
-                    background: "var(--accent-primary, #24493f)",
+                    background: "var(--accent, #0f766e)",
                   }}
                 />
                 {noti?.unreadCount ?? 0} chưa đọc
@@ -739,7 +739,7 @@ export function Ui02Page() {
                       justifyContent: "space-between",
                       gap: "10px",
                       padding: "10px 0",
-                      borderTop: idx === 0 ? "none" : "1px solid var(--border-subtle, #e2ddd2)",
+                      borderTop: idx === 0 ? "none" : "1px solid var(--line, #dce4e2)",
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
@@ -749,7 +749,7 @@ export function Ui02Page() {
                             width: "6px",
                             height: "6px",
                             borderRadius: "50%",
-                            background: "var(--accent-primary, #24493f)",
+                            background: "var(--accent, #0f766e)",
                             flexShrink: 0,
                           }}
                         />
@@ -758,7 +758,7 @@ export function Ui02Page() {
                         style={{
                           fontSize: "13px",
                           fontWeight: 600,
-                          color: "var(--text-primary, #1e1d1a)",
+                          color: "var(--ink, #1a2e2b)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -770,7 +770,7 @@ export function Ui02Page() {
                     <span
                       style={{
                         fontSize: "12px",
-                        color: "var(--text-muted, #78716c)",
+                        color: "#6b7d7a",
                         flexShrink: 0,
                       }}
                     >
@@ -789,7 +789,7 @@ export function Ui02Page() {
                   background: "none",
                   border: "none",
                   padding: 0,
-                  color: "var(--accent-primary, #24493f)",
+                  color: "var(--accent, #0f766e)",
                   fontSize: "13.5px",
                   fontWeight: 600,
                   cursor: "pointer",
@@ -808,3 +808,4 @@ export function Ui02Page() {
     </div>
   );
 }
+
