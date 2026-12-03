@@ -9,7 +9,7 @@ Quy ước chung:
 
 ## 1. Xác thực & Tài khoản (`UI-01`)
 
-### `POST /auth/login` — Đăng nhập
+### `POST /api/auth/login` — Đăng nhập
 - **Dữ liệu gửi:** `{ "username": "string", "password": "string" }`
 - **Dữ liệu nhận (200):** `{ "accessToken": "string", "role": "PATIENT | DOCTOR | STAFF | ADMIN", "user": { "id": "string", "fullName": "string" } }`
 - **Lỗi có thể gặp:** `400` (`INVALID_INPUT`), `401` (`INVALID_CREDENTIALS`), `423` (`ACCOUNT_LOCKED`)
@@ -91,12 +91,12 @@ Quy ước chung:
 - **Dữ liệu nhận (200):** `{ "planId": "string", "patientId": "string", "status": "DRAFT | ACTIVE | COMPLETED", "items": [ { "id": "string", "title": "string", "schedule": "string", "completed": false } ] }`
 - **Lỗi có thể gặp:** `401` (`UNAUTHORIZED`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
 
-### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-04`)
+### `POST /patients/:id/care-plan/publish` — Ban hành kế hoạch (`UI-09`)
 - **Dữ liệu gửi:** `{ "planId": "string", "effectiveDate": "YYYY-MM-DD" }`
 - **Dữ liệu nhận (200):** `{ "planId": "string", "status": "ACTIVE", "publishedAt": "ISO_DATE" }`
 - **Lỗi có thể gặp:** `400` (`EMPTY_PLAN` / `INVALID_STATE`), `403` (`FORBIDDEN`), `404` (`PLAN_NOT_FOUND`)
 
-### `POST /care-plan-items/:itemId/executions` — Ghi nhận thực hiện (`UI-09`)
+### `POST /care-plan-items/:itemId/executions` — Ghi nhận thực hiện (`UI-04`)
 - **Dữ liệu gửi:** `{ "executedAt": "ISO_DATE", "status": "DONE | SKIPPED | PARTIAL", "note": "string" }`
 - - **Dữ liệu nhận (201):** `{ "executionId": "string", "itemId": "string", "status": "DONE" }`
 - **Lỗi có thể gặp:** `400` (`INVALID_STATUS`), `403` (`FORBIDDEN`), `404` (`ITEM_NOT_FOUND`)
