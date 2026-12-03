@@ -178,3 +178,41 @@ Chỉ thấy và đánh dấu thông báo gửi cho chính mình. Mỗi thông b
 ## 7. Đề xuất khác
 - `GET /patients/:id/executions` — Lịch sử tuân thủ / thực hiện kế hoạch theo thời gian.
 - `GET /reports/adherence` — Thống kê tỷ lệ tái khám và tuân thủ chăm sóc cho quản lý/bác sĩ.
+# API Specification — Yêu cầu hỗ trợ & Thông báo (Thư)
+
+Quy ước chung:
+- Base URL: `/api` (hoặc theo cấu hình backend của nhóm)
+- Header xác thực: `Authorization: Bearer <token>`
+- Vai trò người dùng: `PATIENT` (Bệnh nhân), `STAFF` (Nhân viên), `DOCTOR` (Bác sĩ), `ADMIN`
+
+---
+
+## A. Yêu cầu hỗ trợ (Support Requests)
+
+### 1. Trạng thái yêu cầu hỗ trợ
+- `OPEN` / `PENDING`: Mới gửi, chờ tiếp nhận
+- `IN_PROGRESS`: Nhân viên/bác sĩ đang xử lý
+- `WAITING_SUPPLEMENT`: Đang chờ bệnh nhân gửi bổ sung
+- `RESOLVED` / `COMPLETED`: Đã xử lý / hoàn tất
+
+**Quy tắc khóa thao tác bắt buộc:**
+- Khi yêu cầu đã ở trạng thái `RESOLVED` / `COMPLETED` (hoặc đã xử lý xong):
+  - **Không cho phép** phản hồi thêm (`reply`).
+  - **Không cho phép** chuyển người phụ trách (`transfer`).
+  - **Không cho phép** chuyển trả yêu cầu hành chính (`return-admin`).
+  - Trả về HTTP `400` hoặc `409` với thông báo lỗi rõ ràng (ví dụ: `"Yêu cầu đã xử lý, không thể phản hồi hoặc chuyển tiếp"`).
+
+---
+
+### 2. Bệnh nhân gửi yêu cầu hỗ trợ (có gắn lịch liên quan)
+- `POST /api/support-requests`
+- **Role:** `PATIENT`
+- **Body:**
+```json
+{
+  "appointmentId": 102,
+  "category": "MEDICAL | ADMINISTRATIVE | OTHER",
+  "subject": "Thắc mắc kết quả tái khám",
+  "content": "Em muốn hỏi thêm về liều thuốc sau tái khám ngày 10/12.",
+  "attachments": []
+}
