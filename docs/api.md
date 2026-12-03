@@ -216,3 +216,41 @@ Quy ước chung:
   "content": "Em muốn hỏi thêm về liều thuốc sau tái khám ngày 10/12.",
   "attachments": []
 }
+{
+  "content": "Em gửi bổ sung ảnh chụp đơn thuốc hiện tại.",
+  "attachments": ["https://.../prescription.jpg"]
+}
+{
+  "toUserId": 25,
+  "reason": "Chuyển cho đồng nghiệp ca chiều xử lý tiếp"
+}
+{
+  "content": "Bác sĩ đã xem xét, bạn duy trì liều hiện tại và theo dõi thêm 3 ngày.",
+  "replyType": "GENERAL | CLINICAL"
+}
+{
+  "note": "Vui lòng gửi thêm kết quả xét nghiệm máu gần nhất."
+}
+{
+  "resolutionNote": "Đã tư vấn và giải đáp đầy đủ cho bệnh nhân."
+}
+{
+  "reason": "Nội dung liên quan đến thủ tục hành chính / đổi lịch, chuyển lại bộ phận hỗ trợ."
+}
+{
+  "items": [
+    {
+      "id": 501,
+      "title": "Phản hồi mới từ bác sĩ",
+      "message": "Yêu cầu #12 đã có phản hồi chuyên môn mới.",
+      "targetType": "SUPPORT_REQUEST",
+      "targetId": 12,
+      "isRead": false,
+      "createdAt": "2026-12-03T10:15:00Z"
+    }
+  ],
+  "unreadCount": 3
+}
+{
+  "unreadCount": 3
+}
