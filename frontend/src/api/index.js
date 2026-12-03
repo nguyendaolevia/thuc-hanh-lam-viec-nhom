@@ -6,6 +6,7 @@ export { patientDashboardApi } from "./patientDashboardApi";
 export { doctorCareApi } from "./doctorCareApi";
 export { patientRecordApi } from "./patientRecordApi";
 export { patientCarePlanApi } from "./patientCarePlanApi";
+export { notificationApi } from "./notificationApi";
 export * from "./appointmentApi";
 import { TIMEZONE } from "./client";
 import { authApi } from "./authApi";
@@ -15,6 +16,7 @@ import { patientDashboardApi } from "./patientDashboardApi";
 import { doctorCareApi } from "./doctorCareApi";
 import { patientRecordApi } from "./patientRecordApi";
 import { patientCarePlanApi } from "./patientCarePlanApi";
+import { notificationApi } from "./notificationApi";
 
 export const api = {
   ...authApi,
@@ -24,6 +26,7 @@ export const api = {
   ...doctorCareApi,
   ...patientRecordApi,
   ...patientCarePlanApi,
+  ...notificationApi,
   async getHealth() {
     return {
       status: "OK",

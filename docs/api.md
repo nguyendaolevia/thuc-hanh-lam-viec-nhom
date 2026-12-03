@@ -150,7 +150,22 @@ Trạng thái lịch: `CONFIRMED` (Đã xác nhận), `COMPLETED` (Hoàn tất),
 | `APPOINTMENT_CHANGED` | `APPOINTMENT` / id lịch | Lịch bị hủy |
 | `RESCHEDULE_RESULT` | `RESCHEDULE_REQUEST` / id đề nghị | Chấp thuận / từ chối |
 
-Lịch bị thay thế hoặc hủy thì mọi thông báo của lịch đó có `is_expired = true`, hiện nhãn "Hết hiệu lực". Liên kết "Xem lịch hiện hành": lấy `replacedById` của lịch cũ qua `GET /me/appointments`.
+Lịch bị thay thế hoặc hủy thì mọi thông báo của lịch đó có `is_expired = true`, hiện nhãn "Hết hiệu lực". Liên kết "Xem lịch hiện hành": dùng `currentAppointmentId` trong API thông báo bên dưới.
+
+### Thông báo (UI-07, mọi vai trò)
+Chỉ thấy và đánh dấu thông báo gửi cho chính mình. Mỗi thông báo:
+```json
+{ "id": "32", "type": "APPOINTMENT_REMINDER", "title": "Nhắc lịch tái khám lúc 08:00 04/12/2026 tại Phòng khám 101",
+  "sourceType": "APPOINTMENT", "sourceId": "1", "appointmentId": "1",
+  "expired": true, "currentAppointmentId": "8",
+  "read": false, "readAt": null, "createdAt": "2026-12-03T01:00:25Z" }
+```
+- `appointmentId`: lịch mà "Xem chi tiết" mở ở UI-05 (đề nghị đổi lịch đã chấp thuận thì là lịch mới). `null` nếu thông báo không gắn lịch; khi đó `sourceType` `SUPPORT_REQUEST` mở yêu cầu `sourceId`, `CARE_PLAN` mở UI-04.
+- `expired: true` → nhãn "Hết hiệu lực". `currentAppointmentId` là lịch đang có hiệu lực thay cho lịch cũ (đi hết chuỗi đổi lịch), `null` nếu lịch bị hủy chứ không đổi.
+- `GET /me/notifications?status=ALL|UNREAD&page=1&limit=20` → `{ "items": [...], "total", "unreadCount" }`, mới nhất trước. `status` khác hai giá trị trên → `400 VALIDATION_ERROR`
+- `GET /me/notifications/unread-count` → `{ "unreadCount": 2 }` (số trên chuông)
+- `POST /me/notifications/:id/read` → thông báo sau khi cập nhật. Đã đọc rồi thì giữ nguyên `readAt` lần đầu. Không phải của mình hoặc không tồn tại → `404 NOTIFICATION_NOT_FOUND`
+- Nút "Làm mới" của bệnh nhân: gọi `POST /me/reminders/sync` rồi tải lại danh sách; gọi nhiều lần không sinh thông báo trùng. Frontend: `notificationApi.refreshNotifications({ isPatient })`.
 
 ---
 
