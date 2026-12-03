@@ -211,7 +211,7 @@ export function Ui08Page() {
               borderRadius: "var(--radius-btn, 10px)",
               border: "1px solid var(--line-strong, #c2d4ce)",
               background: "#ffffff",
-              color: "var(--ink, #0f2922)",
+              color: "var(--ink, #1a2e2b)",
               fontWeight: 600,
               cursor: "pointer",
             }}
@@ -254,13 +254,13 @@ export function Ui08Page() {
             margin: "0 0 4px",
             fontSize: "26px",
             fontWeight: 700,
-            color: "var(--ink, #0f2922)",
+            color: "var(--ink, #1a2e2b)",
             lineHeight: 1.25,
           }}
         >
           Hồ sơ chuyên môn và lập kế hoạch
         </h1>
-        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #566d66)" }}>
+        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #4a5e5b)" }}>
           Duyệt tóm tắt sau khám và ban hành kế hoạch chăm sóc cho bệnh nhân được giao.
         </p>
       </div>
@@ -270,8 +270,8 @@ export function Ui08Page() {
           style={{
             padding: "12px 16px",
             borderRadius: "10px",
-            background: "var(--accent-soft, #e6f4f0)",
-            border: "1px solid var(--line, #dce7e3)",
+            background: "var(--accent-soft, #e3f2ef)",
+            border: "1px solid var(--line, #dce4e2)",
             color: "var(--accent, #0f766e)",
             fontSize: "13.5px",
             fontWeight: 600,
@@ -292,7 +292,7 @@ export function Ui08Page() {
       <section
         style={{
           background: "#ffffff",
-          border: "1px solid var(--line, #dce7e3)",
+          border: "1px solid var(--line, #dce4e2)",
           borderRadius: "var(--radius, 14px)",
           padding: "16px 20px",
           display: "flex",
@@ -308,7 +308,7 @@ export function Ui08Page() {
               width: "40px",
               height: "40px",
               borderRadius: "50%",
-              background: "var(--accent-soft, #e6f4f0)",
+              background: "var(--accent-soft, #e3f2ef)",
               color: "var(--accent, #0f766e)",
               fontWeight: 700,
               fontSize: "14px",
@@ -321,10 +321,10 @@ export function Ui08Page() {
             {initials}
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+            <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
               {patient?.code} · {patient?.fullName} · {patient?.birthYear}
             </div>
-            <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+            <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
               {patient?.department} · SĐT {patient?.phone} · Chỉ đọc
             </div>
           </div>
@@ -333,7 +333,7 @@ export function Ui08Page() {
         <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "200px" }}>
           <label
             htmlFor="ui08-encounter-select"
-            style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted, #566d66)" }}
+            style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted, #4a5e5b)" }}
           >
             Lần khám
           </label>
@@ -348,7 +348,7 @@ export function Ui08Page() {
               borderRadius: "8px",
               border: "1px solid var(--line-strong, #c2d4ce)",
               background: "#ffffff",
-              color: "var(--ink, #0f2922)",
+              color: "var(--ink, #1a2e2b)",
               fontSize: "13.5px",
               fontWeight: 500,
             }}
@@ -374,7 +374,7 @@ export function Ui08Page() {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -384,10 +384,10 @@ export function Ui08Page() {
           >
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
               <div>
-                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   Tóm tắt lần khám
                 </h2>
-                <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                   {summaryStatus === "APPROVED"
                     ? "Bản tóm tắt đã duyệt và hiển thị cho bệnh nhân."
                     : "Bản nháp chưa hiển thị cho bệnh nhân."}
@@ -416,7 +416,7 @@ export function Ui08Page() {
               }}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-visit-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label htmlFor="ui08-visit-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Ngày khám
                 </label>
                 <input
@@ -431,14 +431,14 @@ export function Ui08Page() {
                     borderRadius: "8px",
                     border: "1px solid var(--line-strong, #c2d4ce)",
                     background: "#ffffff",
-                    color: "var(--ink, #0f2922)",
+                    color: "var(--ink, #1a2e2b)",
                     fontSize: "13.5px",
                   }}
                 />
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Bác sĩ 🔒
                 </label>
                 <input
@@ -449,9 +449,9 @@ export function Ui08Page() {
                     height: "40px",
                     padding: "0 12px",
                     borderRadius: "8px",
-                    border: "1px solid var(--line, #dce7e3)",
-                    background: "var(--bg, #f6f9f8)",
-                    color: "var(--muted, #566d66)",
+                    border: "1px solid var(--line, #dce4e2)",
+                    background: "var(--bg, #f4f7f6)",
+                    color: "var(--muted, #4a5e5b)",
                     fontSize: "13.5px",
                   }}
                 />
@@ -459,7 +459,7 @@ export function Ui08Page() {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-summary" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+              <label htmlFor="ui08-summary" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                 Tóm tắt
               </label>
               <textarea
@@ -474,7 +474,7 @@ export function Ui08Page() {
                   borderRadius: "8px",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                   lineHeight: 1.45,
                   resize: "vertical",
@@ -483,7 +483,7 @@ export function Ui08Page() {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-guidance" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+              <label htmlFor="ui08-guidance" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                 Hướng dẫn và đề xuất tái khám
               </label>
               <textarea
@@ -498,7 +498,7 @@ export function Ui08Page() {
                   borderRadius: "8px",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                   lineHeight: 1.45,
                   resize: "vertical",
@@ -516,7 +516,7 @@ export function Ui08Page() {
                   borderRadius: "var(--radius-btn, 10px)",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                   fontWeight: 600,
                   cursor: isBusy ? "not-allowed" : "pointer",
@@ -550,7 +550,7 @@ export function Ui08Page() {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -560,10 +560,10 @@ export function Ui08Page() {
           >
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
               <div>
-                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   Kế hoạch chăm sóc
                 </h2>
-                <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                   Sửa kế hoạch đã ban hành sẽ tạo phiên bản mới.
                 </div>
               </div>
@@ -571,9 +571,9 @@ export function Ui08Page() {
                 style={{
                   padding: "3px 10px",
                   borderRadius: "999px",
-                  background: "var(--bg, #f6f9f8)",
-                  border: "1px solid var(--line, #dce7e3)",
-                  color: "var(--muted, #566d66)",
+                  background: "var(--bg, #f4f7f6)",
+                  border: "1px solid var(--line, #dce4e2)",
+                  color: "var(--muted, #4a5e5b)",
                   fontSize: "12px",
                   fontWeight: 600,
                   flexShrink: 0,
@@ -584,7 +584,7 @@ export function Ui08Page() {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-plan-name" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+              <label htmlFor="ui08-plan-name" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                 Tên kế hoạch
               </label>
               <input
@@ -599,7 +599,7 @@ export function Ui08Page() {
                   borderRadius: "8px",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
               />
@@ -613,7 +613,7 @@ export function Ui08Page() {
               }}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-start-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label htmlFor="ui08-start-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Ngày bắt đầu
                 </label>
                 <input
@@ -628,14 +628,14 @@ export function Ui08Page() {
                     borderRadius: "8px",
                     border: "1px solid var(--line-strong, #c2d4ce)",
                     background: "#ffffff",
-                    color: "var(--ink, #0f2922)",
+                    color: "var(--ink, #1a2e2b)",
                     fontSize: "13.5px",
                   }}
                 />
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-end-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label htmlFor="ui08-end-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Ngày kết thúc
                 </label>
                 <input
@@ -650,14 +650,14 @@ export function Ui08Page() {
                     borderRadius: "8px",
                     border: "1px solid var(--line-strong, #c2d4ce)",
                     background: "#ffffff",
-                    color: "var(--ink, #0f2922)",
+                    color: "var(--ink, #1a2e2b)",
                     fontSize: "13.5px",
                   }}
                 />
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Lần khám liên quan 🔒
                 </label>
                 <input
@@ -668,9 +668,9 @@ export function Ui08Page() {
                     height: "40px",
                     padding: "0 12px",
                     borderRadius: "8px",
-                    border: "1px solid var(--line, #dce7e3)",
-                    background: "var(--bg, #f6f9f8)",
-                    color: "var(--muted, #566d66)",
+                    border: "1px solid var(--line, #dce4e2)",
+                    background: "var(--bg, #f4f7f6)",
+                    color: "var(--muted, #4a5e5b)",
                     fontSize: "13.5px",
                   }}
                 />
@@ -679,7 +679,7 @@ export function Ui08Page() {
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "4px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                   Hạng mục chăm sóc
                 </span>
                 <button
@@ -706,7 +706,7 @@ export function Ui08Page() {
                   gridTemplateColumns: "24px 1fr 130px 32px",
                   gap: "8px",
                   fontSize: "12px",
-                  color: "var(--muted, #566d66)",
+                  color: "var(--muted, #4a5e5b)",
                 }}
               >
                 <span />
@@ -727,7 +727,7 @@ export function Ui08Page() {
                         alignItems: "center",
                       }}
                     >
-                      <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--muted, #566d66)", textAlign: "center" }}>
+                      <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--muted, #4a5e5b)", textAlign: "center" }}>
                         {idx + 1}
                       </span>
                       <input
@@ -744,7 +744,7 @@ export function Ui08Page() {
                             ? "1.5px solid var(--danger, #b91c1c)"
                             : "1px solid var(--line-strong, #c2d4ce)",
                           background: "#ffffff",
-                          color: "var(--ink, #0f2922)",
+                          color: "var(--ink, #1a2e2b)",
                           fontSize: "13px",
                           minWidth: 0,
                         }}
@@ -759,7 +759,7 @@ export function Ui08Page() {
                           borderRadius: "8px",
                           border: "1px solid var(--line-strong, #c2d4ce)",
                           background: "#ffffff",
-                          color: "var(--ink, #0f2922)",
+                          color: "var(--ink, #1a2e2b)",
                           fontSize: "13px",
                         }}
                       >
@@ -778,9 +778,9 @@ export function Ui08Page() {
                           height: "38px",
                           width: "32px",
                           borderRadius: "8px",
-                          border: "1px solid var(--line, #dce7e3)",
+                          border: "1px solid var(--line, #dce4e2)",
                           background: "#ffffff",
-                          color: "var(--muted, #566d66)",
+                          color: "var(--muted, #4a5e5b)",
                           cursor: isBusy ? "not-allowed" : "pointer",
                         }}
                       >
@@ -811,10 +811,10 @@ export function Ui08Page() {
                 justifyContent: "space-between",
                 gap: "12px",
                 paddingTop: "10px",
-                borderTop: "1px solid var(--line, #dce7e3)",
+                borderTop: "1px solid var(--line, #dce4e2)",
               }}
             >
-              <span style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>
+              <span style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>
                 Ban hành sẽ tạo phiên bản {nextVersion}; phiên bản {Math.max(1, nextVersion - 1)} vẫn được lưu trong lịch sử.
               </span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
@@ -827,7 +827,7 @@ export function Ui08Page() {
                     borderRadius: "var(--radius-btn, 10px)",
                     border: "1px solid var(--line-strong, #c2d4ce)",
                     background: "#ffffff",
-                    color: "var(--ink, #0f2922)",
+                    color: "var(--ink, #1a2e2b)",
                     fontSize: "13.5px",
                     fontWeight: 600,
                     cursor: isBusy ? "not-allowed" : "pointer",
@@ -862,7 +862,7 @@ export function Ui08Page() {
         <aside
           style={{
             background: "#ffffff",
-            border: "1px solid var(--line, #dce7e3)",
+            border: "1px solid var(--line, #dce4e2)",
             borderRadius: "var(--radius, 14px)",
             padding: "20px",
             display: "flex",
@@ -870,12 +870,12 @@ export function Ui08Page() {
             gap: "16px",
           }}
         >
-          <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+          <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
             Lịch sử và ghi nhận
           </h2>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #566d66)" }}>
+            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #4a5e5b)" }}>
               PHIÊN BẢN KẾ HOẠCH
             </div>
             {planVersions.map((ver) => (
@@ -884,8 +884,8 @@ export function Ui08Page() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "var(--bg, #f6f9f8)",
-                  border: "1px solid var(--line, #dce7e3)",
+                  background: "var(--bg, #f4f7f6)",
+                  border: "1px solid var(--line, #dce4e2)",
                   display: "flex",
                   alignItems: "flex-start",
                   justifyContent: "space-between",
@@ -893,10 +893,10 @@ export function Ui08Page() {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+                  <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                     {ver.title}
                   </div>
-                  <div style={{ fontSize: "12px", color: "var(--muted, #566d66)", marginTop: "2px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>
                     {ver.meta}
                   </div>
                 </div>
@@ -918,7 +918,7 @@ export function Ui08Page() {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #566d66)" }}>
+            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #4a5e5b)" }}>
               GHI NHẬN CỦA BỆNH NHÂN
             </div>
             {patientLogs.map((log) => (
@@ -926,14 +926,14 @@ export function Ui08Page() {
                 key={log.id}
                 style={{
                   padding: "10px 0",
-                  borderTop: "1px solid var(--line, #dce7e3)",
+                  borderTop: "1px solid var(--line, #dce4e2)",
                   display: "flex",
                   flexDirection: "column",
                   gap: "4px",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                  <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                     {log.title}
                   </span>
                   <span
@@ -951,7 +951,7 @@ export function Ui08Page() {
                   </span>
                 </div>
                 {log.note && (
-                  <div style={{ fontSize: "12px", color: "var(--muted, #566d66)", fontStyle: "italic" }}>
+                  <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", fontStyle: "italic" }}>
                     {log.note}
                   </div>
                 )}
@@ -963,10 +963,10 @@ export function Ui08Page() {
             style={{
               padding: "10px 12px",
               borderRadius: "10px",
-              background: "var(--bg, #f6f9f8)",
-              border: "1px solid var(--line, #dce7e3)",
+              background: "var(--bg, #f4f7f6)",
+              border: "1px solid var(--line, #dce4e2)",
               fontSize: "12px",
-              color: "var(--muted, #566d66)",
+              color: "var(--muted, #4a5e5b)",
               lineHeight: 1.45,
             }}
           >
@@ -977,4 +977,5 @@ export function Ui08Page() {
     </div>
   );
 }
+
 

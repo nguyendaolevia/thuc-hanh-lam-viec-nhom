@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { patientCarePlanApi } from "../api";
 import { StateBlock } from "../components/StateBlock";
 
@@ -116,7 +116,7 @@ export const Ui04Page = () => {
     return (
       <div style={{ padding: "24px 0", display: "flex", flexDirection: "column", gap: "12px" }}>
         <StateBlock status="error" errorTitle="Không thể tải kế hoạch chăm sóc" errorMessage={errorMsg} />
-        <div><button type="button" onClick={() => fetchPlanState(selectedPlanId, selectedDate)} style={{ padding: "9px 16px", borderRadius: "var(--radius-btn, 10px)", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontWeight: 600, cursor: "pointer" }}>Thử lại</button></div>
+        <div><button type="button" onClick={() => fetchPlanState(selectedPlanId, selectedDate)} style={{ padding: "9px 16px", borderRadius: "var(--radius-btn, 10px)", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontWeight: 600, cursor: "pointer" }}>Thử lại</button></div>
       </div>
     );
   }
@@ -134,17 +134,17 @@ export const Ui04Page = () => {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px", maxWidth: "100%", boxSizing: "border-box" }}>
       <div>
-        <h1 style={{ margin: "0 0 4px", fontSize: "26px", fontWeight: 700, color: "var(--ink, #0f2922)", lineHeight: 1.25 }}>Kế hoạch chăm sóc</h1>
-        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #566d66)" }}>Hạng mục do bác sĩ ban hành. Bạn đánh dấu việc đã làm theo từng ngày và ghi lại khó khăn nếu có.</p>
+        <h1 style={{ margin: "0 0 4px", fontSize: "26px", fontWeight: 700, color: "var(--ink, #1a2e2b)", lineHeight: 1.25 }}>Kế hoạch chăm sóc</h1>
+        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #4a5e5b)" }}>Hạng mục do bác sĩ ban hành. Bạn đánh dấu việc đã làm theo từng ngày và ghi lại khó khăn nếu có.</p>
       </div>
 
-      {bannerMsg && <div style={{ padding: "12px 16px", borderRadius: "10px", background: "var(--accent-soft, #e6f4f0)", border: "1px solid var(--line, #dce7e3)", color: "var(--accent, #0f766e)", fontSize: "13.5px", fontWeight: 600 }}>{bannerMsg}</div>}
+      {bannerMsg && <div style={{ padding: "12px 16px", borderRadius: "10px", background: "var(--accent-soft, #e3f2ef)", border: "1px solid var(--line, #dce4e2)", color: "var(--accent, #0f766e)", fontSize: "13.5px", fontWeight: 600 }}>{bannerMsg}</div>}
       {errorMsg && <StateBlock status="error" errorTitle="Thông báo lỗi" errorMessage={errorMsg} />}
 
-      <section style={{ background: "#ffffff", border: "1px solid var(--line, #dce7e3)", borderRadius: "var(--radius, 14px)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
-        <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Kế hoạch</div>
+      <section style={{ background: "#ffffff", border: "1px solid var(--line, #dce4e2)", borderRadius: "var(--radius, 14px)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Kế hoạch</div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
-          <select id="ui04-plan-select" value={activePlan.id} disabled={saving || loading} onChange={(e) => handlePlanChange(e.target.value)} style={{ height: "40px", minWidth: "240px", flex: "0 1 320px", padding: "0 12px", borderRadius: "10px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontSize: "13.5px", fontWeight: 600 }}>
+          <select id="ui04-plan-select" value={activePlan.id} disabled={saving || loading} onChange={(e) => handlePlanChange(e.target.value)} style={{ height: "40px", minWidth: "240px", flex: "0 1 320px", padding: "0 12px", borderRadius: "10px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontSize: "13.5px", fontWeight: 600 }}>
             {plans.map((p) => (<option key={p.id} value={p.id}>{p.name} · {p.versionLabel}</option>))}
           </select>
           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "5px 12px", borderRadius: "999px", background: "#dcfce7", color: "#15803d", fontSize: "12px", fontWeight: 600 }}>
@@ -152,46 +152,46 @@ export const Ui04Page = () => {
             {activePlan.statusLabel}
           </span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", paddingTop: "12px", borderTop: "1px solid var(--line, #dce7e3)" }}>
-          <div><div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>Bác sĩ phụ trách</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "3px" }}>{activePlan.doctorName}</div></div>
-          <div><div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>Thời gian</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "3px" }}>{activePlan.dateRangeLabel}</div></div>
-          <div><div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>Ban hành</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "3px" }}>{activePlan.publishedLabel}</div></div>
-          <div><div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>Lần khám liên quan</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "3px" }}>{activePlan.linkedVisitLabel}</div></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", paddingTop: "12px", borderTop: "1px solid var(--line, #dce4e2)" }}>
+          <div><div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>Bác sĩ phụ trách</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "3px" }}>{activePlan.doctorName}</div></div>
+          <div><div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>Thời gian</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "3px" }}>{activePlan.dateRangeLabel}</div></div>
+          <div><div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>Ban hành</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "3px" }}>{activePlan.publishedLabel}</div></div>
+          <div><div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>Lần khám liên quan</div><div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "3px" }}>{activePlan.linkedVisitLabel}</div></div>
         </div>
       </section>
 
       <div style={{ display: "grid", gridTemplateColumns: isWide ? "minmax(0, 1.6fr) minmax(0, 1fr)" : "minmax(0, 1fr)", gap: "18px", alignItems: "start" }}>
-        <form onSubmit={handleSaveLog} style={{ background: "#ffffff", border: "1px solid var(--line, #dce7e3)", borderRadius: "var(--radius, 14px)", padding: "20px", display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
+        <form onSubmit={handleSaveLog} style={{ background: "#ffffff", border: "1px solid var(--line, #dce4e2)", borderRadius: "var(--radius, 14px)", padding: "20px", display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-            <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Ghi nhận theo ngày</h2>
+            <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Ghi nhận theo ngày</h2>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
-              <button type="button" aria-label="Ngày trước" disabled={saving || loading} onClick={() => handleStepDate(-1)} style={{ width: "34px", height: "34px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontWeight: 700, cursor: saving ? "not-allowed" : "pointer" }}>‹</button>
-              <label htmlFor="ui04-date-input" style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 10px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontSize: "12.5px", fontWeight: 600, cursor: "pointer" }}>
+              <button type="button" aria-label="Ngày trước" disabled={saving || loading} onClick={() => handleStepDate(-1)} style={{ width: "34px", height: "34px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontWeight: 700, cursor: saving ? "not-allowed" : "pointer" }}>‹</button>
+              <label htmlFor="ui04-date-input" style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 10px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontSize: "12.5px", fontWeight: 600, cursor: "pointer" }}>
                 <span>{dayChipLabel}</span>
-                <input id="ui04-date-input" type="date" value={selectedDate} disabled={saving || loading} onChange={(e) => handleDateChange(e.target.value)} style={{ border: "none", background: "transparent", color: "var(--muted, #566d66)", fontSize: "12px", width: "118px" }} />
+                <input id="ui04-date-input" type="date" value={selectedDate} disabled={saving || loading} onChange={(e) => handleDateChange(e.target.value)} style={{ border: "none", background: "transparent", color: "var(--muted, #4a5e5b)", fontSize: "12px", width: "118px" }} />
               </label>
-              <button type="button" aria-label="Ngày kế tiếp" disabled={saving || loading} onClick={() => handleStepDate(1)} style={{ width: "34px", height: "34px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontWeight: 700, cursor: saving ? "not-allowed" : "pointer" }}>›</button>
+              <button type="button" aria-label="Ngày kế tiếp" disabled={saving || loading} onClick={() => handleStepDate(1)} style={{ width: "34px", height: "34px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontWeight: 700, cursor: saving ? "not-allowed" : "pointer" }}>›</button>
             </div>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Hạng mục chăm sóc</span>
-              <span style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>🔒 Nội dung do bác sĩ chỉ định</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Hạng mục chăm sóc</span>
+              <span style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>🔒 Nội dung do bác sĩ chỉ định</span>
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               {items.map((item, idx) => {
                 const checked = completedIds.includes(item.id);
                 return (
-                  <label key={item.id} style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", padding: "12px 4px", borderTop: idx === 0 ? "1px solid var(--line, #dce7e3)" : "none", borderBottom: "1px solid var(--line, #dce7e3)", cursor: saving ? "not-allowed" : "pointer" }}>
+                  <label key={item.id} style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", padding: "12px 4px", borderTop: idx === 0 ? "1px solid var(--line, #dce4e2)" : "none", borderBottom: "1px solid var(--line, #dce4e2)", cursor: saving ? "not-allowed" : "pointer" }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", minWidth: 0 }}>
                       <input type="checkbox" checked={checked} disabled={saving} onChange={() => handleToggleItem(item.id)} style={{ width: "16px", height: "16px", marginTop: "3px", accentColor: "var(--accent, #0f766e)", flexShrink: 0 }} />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>{item.title}</div>
-                        <div style={{ fontSize: "12px", color: "var(--muted, #566d66)", marginTop: "2px" }}>{item.instruction}</div>
+                        <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>{item.title}</div>
+                        <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>{item.instruction}</div>
                       </div>
                     </div>
-                    <span style={{ fontSize: "12px", color: "var(--muted, #566d66)", flexShrink: 0 }}>{item.timeLabel}</span>
+                    <span style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", flexShrink: 0 }}>{item.timeLabel}</span>
                   </label>
                 );
               })}
@@ -199,22 +199,22 @@ export const Ui04Page = () => {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label htmlFor="ui04-difficulty-note" style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Khó khăn khi thực hiện (không bắt buộc)</label>
-            <textarea id="ui04-difficulty-note" rows={3} placeholder="Ghi lại khó khăn khi thực hiện nếu có..." value={difficultyNote} disabled={saving} onChange={(e) => { setDifficultyNote(e.target.value); setBannerMsg(""); }} style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #0f2922)", fontSize: "13px", lineHeight: 1.5, resize: "vertical", boxSizing: "border-box" }} />
-            <div style={{ fontSize: "11.5px", color: "var(--muted, #566d66)" }}>Ghi chú giúp bác sĩ tham khảo, không thay đổi hạng mục đã chỉ định.</div>
+            <label htmlFor="ui04-difficulty-note" style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Khó khăn khi thực hiện (không bắt buộc)</label>
+            <textarea id="ui04-difficulty-note" rows={3} placeholder="Ghi lại khó khăn khi thực hiện nếu có..." value={difficultyNote} disabled={saving} onChange={(e) => { setDifficultyNote(e.target.value); setBannerMsg(""); }} style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontSize: "13px", lineHeight: 1.5, resize: "vertical", boxSizing: "border-box" }} />
+            <div style={{ fontSize: "11.5px", color: "var(--muted, #4a5e5b)" }}>Ghi chú giúp bác sĩ tham khảo, không thay đổi hạng mục đã chỉ định.</div>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", paddingTop: "12px", borderTop: "1px solid var(--line, #dce7e3)" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", paddingTop: "12px", borderTop: "1px solid var(--line, #dce4e2)" }}>
             <div>
-              <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Cập nhật lần cuối: {updatedAtLabel}</div>
-              <div style={{ fontSize: "11.5px", color: "var(--muted, #566d66)", marginTop: "2px" }}>Ghi nhận cho ngày {shortDm} · {activePlan.versionLabel}</div>
+              <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Cập nhật lần cuối: {updatedAtLabel}</div>
+              <div style={{ fontSize: "11.5px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>Ghi nhận cho ngày {shortDm} · {activePlan.versionLabel}</div>
             </div>
             <button type="submit" disabled={saving} style={{ padding: "9px 16px", borderRadius: "var(--radius-btn, 10px)", border: "none", background: "var(--accent, #0f766e)", color: "var(--accent-ink, #ffffff)", fontSize: "13px", fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.65 : 1 }}>{saving ? "Đang lưu..." : "✓ Lưu ghi nhận"}</button>
           </div>
         </form>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "18px", minWidth: 0 }}>
-          <section style={{ background: "var(--accent-soft, #e6f4f0)", border: "1px solid #cce5de", borderRadius: "var(--radius, 14px)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <section style={{ background: "var(--accent-soft, #e3f2ef)", border: "1px solid #cce5de", borderRadius: "var(--radius, 14px)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "10px" }}>
             <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--accent, #0f766e)" }}>Ngày {shortDm} của bạn</div>
             <div style={{ display: "flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "26px", fontWeight: 800, color: "var(--accent, #0f766e)" }}>{validCompletedCount}/{totalCount}</span>
@@ -226,10 +226,10 @@ export const Ui04Page = () => {
             <div style={{ fontSize: "12px", color: "#3d625a", lineHeight: 1.45 }}>Đánh dấu là thông tin bạn tự khai và không tự đóng kế hoạch.</div>
           </section>
 
-          <aside style={{ background: "#ffffff", border: "1px solid var(--line, #dce7e3)", borderRadius: "var(--radius, 14px)", padding: "20px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <aside style={{ background: "#ffffff", border: "1px solid var(--line, #dce4e2)", borderRadius: "var(--radius, 14px)", padding: "20px", display: "flex", flexDirection: "column", gap: "12px" }}>
             <div>
-              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>Lịch sử ghi nhận</h2>
-              <div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>Chọn ngày để xem lại bản đã lưu.</div>
+              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>Lịch sử ghi nhận</h2>
+              <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>Chọn ngày để xem lại bản đã lưu.</div>
             </div>
             {history.length === 0 ? (
               <StateBlock status="empty" emptyTitle="Chưa có lịch sử ghi nhận" emptyMessage="Chọn hạng mục và bấm Lưu ghi nhận để tạo bản ghi đầu tiên." />
@@ -238,21 +238,21 @@ export const Ui04Page = () => {
                 {history.map((entry, idx) => {
                   const isCurrent = entry.dateIso === selectedDate;
                   return (
-                    <button key={entry.id} type="button" disabled={saving} onClick={() => handleHistorySelect(entry)} style={{ textAlign: "left", padding: "11px 6px", border: "none", borderTop: idx === 0 ? "none" : "1px solid var(--line, #dce7e3)", background: isCurrent ? "var(--accent-soft, #e6f4f0)" : "transparent", borderRadius: isCurrent ? "8px" : "0px", cursor: saving ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                    <button key={entry.id} type="button" disabled={saving} onClick={() => handleHistorySelect(entry)} style={{ textAlign: "left", padding: "11px 6px", border: "none", borderTop: idx === 0 ? "none" : "1px solid var(--line, #dce4e2)", background: isCurrent ? "var(--accent-soft, #e3f2ef)" : "transparent", borderRadius: isCurrent ? "8px" : "0px", cursor: saving ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>{entry.dateLabel}</span>
+                          <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>{entry.dateLabel}</span>
                           {entry.isOldVersion && <span style={{ padding: "1px 7px", borderRadius: "999px", background: "#eef2f6", color: "#475569", fontSize: "11px", fontWeight: 600 }}>• Bản cũ</span>}
                         </div>
-                        <div style={{ fontSize: "12px", color: "var(--muted, #566d66)", marginTop: "2px" }}>{entry.completedCount}/{entry.totalCount} hạng mục · {entry.versionSubLabel}</div>
+                        <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>{entry.completedCount}/{entry.totalCount} hạng mục · {entry.versionSubLabel}</div>
                       </div>
-                      <span style={{ fontSize: "14px", color: "var(--muted, #566d66)", flexShrink: 0 }}>›</span>
+                      <span style={{ fontSize: "14px", color: "var(--muted, #4a5e5b)", flexShrink: 0 }}>›</span>
                     </button>
                   );
                 })}
               </div>
             )}
-            <div style={{ paddingTop: "10px", borderTop: "1px solid var(--line, #dce7e3)", fontSize: "11.5px", color: "var(--muted, #566d66)", lineHeight: 1.45 }}>↻ Khi bác sĩ sửa kế hoạch, phiên bản mới được tạo; ghi nhận cũ vẫn giữ theo phiên bản cũ.</div>
+            <div style={{ paddingTop: "10px", borderTop: "1px solid var(--line, #dce4e2)", fontSize: "11.5px", color: "var(--muted, #4a5e5b)", lineHeight: 1.45 }}>↻ Khi bác sĩ sửa kế hoạch, phiên bản mới được tạo; ghi nhận cũ vẫn giữ theo phiên bản cũ.</div>
           </aside>
         </div>
       </div>

@@ -1,14 +1,14 @@
 ﻿:root {
-  --bg: #f6f9f8;
-  --ink: #0f2922;
-  --muted: #566d66;
-  --line: #dce7e3;
+  --bg: #f4f7f6;
+  --ink: #1a2e2b;
+  --muted: #4a5e5b;
+  --line: #dce4e2;
   --line-strong: #c2d4ce;
   --accent: #0f766e;
-  --accent-hover: #0b5c55;
+  --accent-hover: #0b5d57;
   --accent-ink: #ffffff;
   --accent-ink-muted: #d1ebe6;
-  --accent-soft: #e6f4f0;
+  --accent-soft: #e3f2ef;
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --danger: #b91c1c;
@@ -20,7 +20,7 @@
   --radius-btn: 10px;
   --radius-badge: 6px;
 
-  --font-sans: "Be Vietnam Pro", sans-serif;
+  --font-sans: "Inter", sans-serif;
 
   --fs-hero: 44px;
   --fs-hero-mobile: 34px;
@@ -106,4 +106,3 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
-

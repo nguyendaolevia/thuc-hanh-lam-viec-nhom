@@ -112,7 +112,7 @@ export const Ui03Page = () => {
               borderRadius: "var(--radius-btn, 10px)",
               border: "1px solid var(--line-strong, #c2d4ce)",
               background: "#ffffff",
-              color: "var(--ink, #0f2922)",
+              color: "var(--ink, #1a2e2b)",
               fontWeight: 600,
               cursor: "pointer",
             }}
@@ -148,13 +148,13 @@ export const Ui03Page = () => {
             margin: "0 0 4px",
             fontSize: "26px",
             fontWeight: 700,
-            color: "var(--ink, #0f2922)",
+            color: "var(--ink, #1a2e2b)",
             lineHeight: 1.25,
           }}
         >
           Hồ sơ của tôi
         </h1>
-        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #566d66)" }}>
+        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #4a5e5b)" }}>
           Xem thông tin đã đối chiếu và tóm tắt lần khám đã được bác sĩ duyệt. Bạn chỉ cập nhật được thông tin liên hệ.
         </p>
       </div>
@@ -164,8 +164,8 @@ export const Ui03Page = () => {
           style={{
             padding: "12px 16px",
             borderRadius: "10px",
-            background: "var(--accent-soft, #e6f4f0)",
-            border: "1px solid var(--line, #dce7e3)",
+            background: "var(--accent-soft, #e3f2ef)",
+            border: "1px solid var(--line, #dce4e2)",
             color: "var(--accent, #0f766e)",
             fontSize: "13.5px",
             fontWeight: 600,
@@ -189,7 +189,7 @@ export const Ui03Page = () => {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -198,7 +198,7 @@ export const Ui03Page = () => {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-              <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+              <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                 Thông tin định danh
               </h2>
               <span
@@ -232,7 +232,7 @@ export const Ui03Page = () => {
                     gap: "5px",
                     fontSize: "13px",
                     fontWeight: 600,
-                    color: "var(--ink, #0f2922)",
+                    color: "var(--ink, #1a2e2b)",
                   }}
                 >
                   <span>{field.label}</span>
@@ -302,7 +302,7 @@ export const Ui03Page = () => {
             onSubmit={handleSaveContact}
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -311,20 +311,20 @@ export const Ui03Page = () => {
             }}
           >
             <div>
-              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                 Liên hệ
               </h2>
-              <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+              <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                 Thông tin bạn được phép cập nhật.
               </div>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <label htmlFor="ui03-phone" style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label htmlFor="ui03-phone" style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Số điện thoại
                 </label>
-                <span style={{ fontSize: "11.5px", color: "var(--muted, #566d66)" }}>Bắt buộc</span>
+                <span style={{ fontSize: "11.5px", color: "var(--muted, #4a5e5b)" }}>Bắt buộc</span>
               </div>
               <input
                 id="ui03-phone"
@@ -341,7 +341,7 @@ export const Ui03Page = () => {
                   borderRadius: "8px",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
               />
@@ -349,10 +349,10 @@ export const Ui03Page = () => {
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <label htmlFor="ui03-address" style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                <label htmlFor="ui03-address" style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                   Địa chỉ
                 </label>
-                <span style={{ fontSize: "11.5px", color: "var(--muted, #566d66)" }}>Bắt buộc</span>
+                <span style={{ fontSize: "11.5px", color: "var(--muted, #4a5e5b)" }}>Bắt buộc</span>
               </div>
               <input
                 id="ui03-address"
@@ -369,7 +369,7 @@ export const Ui03Page = () => {
                   borderRadius: "8px",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
               />
@@ -391,7 +391,7 @@ export const Ui03Page = () => {
                   borderRadius: "var(--radius-btn, 10px)",
                   border: "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
-                  color: "var(--ink, #0f2922)",
+                  color: "var(--ink, #1a2e2b)",
                   fontSize: "13px",
                   fontWeight: 600,
                   cursor: savingContact ? "not-allowed" : "pointer",
@@ -426,7 +426,7 @@ export const Ui03Page = () => {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -435,10 +435,10 @@ export const Ui03Page = () => {
             }}
           >
             <div>
-              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+              <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                 Lần khám
               </h2>
-              <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+              <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                 Chọn một lần khám để xem bản tóm tắt đã duyệt.
               </div>
             </div>
@@ -462,10 +462,10 @@ export const Ui03Page = () => {
                   <thead>
                     <tr
                       style={{
-                        background: "var(--bg, #f6f9f8)",
-                        color: "var(--muted, #566d66)",
+                        background: "var(--bg, #f4f7f6)",
+                        color: "var(--muted, #4a5e5b)",
                         textAlign: "left",
-                        borderBottom: "1px solid var(--line, #dce7e3)",
+                        borderBottom: "1px solid var(--line, #dce4e2)",
                       }}
                     >
                       <th style={{ padding: "9px 12px", fontWeight: 600 }}>Ngày khám</th>
@@ -483,17 +483,17 @@ export const Ui03Page = () => {
                           onClick={() => setSelectedEncounterId(enc.id)}
                           style={{
                             cursor: "pointer",
-                            background: isSelected ? "var(--accent-soft, #e6f4f0)" : "#ffffff",
-                            borderBottom: "1px solid var(--line, #dce7e3)",
+                            background: isSelected ? "var(--accent-soft, #e3f2ef)" : "#ffffff",
+                            borderBottom: "1px solid var(--line, #dce4e2)",
                           }}
                         >
-                          <td style={{ padding: "11px 12px", fontWeight: 600, color: "var(--ink, #0f2922)" }}>
+                          <td style={{ padding: "11px 12px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
                             {enc.visitDateLabel}
                           </td>
-                          <td style={{ padding: "11px 12px", color: "var(--ink, #0f2922)" }}>
+                          <td style={{ padding: "11px 12px", color: "var(--ink, #1a2e2b)" }}>
                             {enc.doctorName}
                           </td>
-                          <td style={{ padding: "11px 12px", color: "var(--muted, #566d66)" }}>
+                          <td style={{ padding: "11px 12px", color: "var(--muted, #4a5e5b)" }}>
                             {enc.department}
                           </td>
                           <td style={{ padding: "11px 12px" }}>
@@ -525,7 +525,7 @@ export const Ui03Page = () => {
           <section
             style={{
               background: "#ffffff",
-              border: "1px solid var(--line, #dce7e3)",
+              border: "1px solid var(--line, #dce4e2)",
               borderRadius: "var(--radius, 14px)",
               padding: "20px",
               display: "flex",
@@ -543,10 +543,10 @@ export const Ui03Page = () => {
               <>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
                   <div>
-                    <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #0f2922)" }}>
+                    <h2 style={{ margin: "0 0 2px", fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
                       Tóm tắt lần khám {activeEncounter.visitDateLabel}
                     </h2>
-                    <div style={{ fontSize: "12.5px", color: "var(--muted, #566d66)" }}>
+                    <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
                       {activeEncounter.doctorName} · Khoa {activeEncounter.department}
                     </div>
                   </div>
@@ -554,7 +554,7 @@ export const Ui03Page = () => {
                     style={{
                       padding: "3px 10px",
                       borderRadius: "999px",
-                      background: "var(--accent-soft, #e6f4f0)",
+                      background: "var(--accent-soft, #e3f2ef)",
                       color: "var(--accent, #0f766e)",
                       fontSize: "12px",
                       fontWeight: 600,
@@ -566,21 +566,21 @@ export const Ui03Page = () => {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)", marginBottom: "4px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "4px" }}>
                     Tóm tắt
                   </div>
-                  <p style={{ margin: 0, fontSize: "13.5px", color: "var(--ink, #0f2922)", lineHeight: 1.55 }}>
+                  <p style={{ margin: 0, fontSize: "13.5px", color: "var(--ink, #1a2e2b)", lineHeight: 1.55 }}>
                     {activeEncounter.summary}
                   </p>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #0f2922)", marginBottom: "6px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "6px" }}>
                     Hướng dẫn sau khám
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
                     {guidanceList.map((line, i) => (
-                      <div key={i} style={{ fontSize: "13px", color: "var(--ink, #0f2922)", lineHeight: 1.45 }}>
+                      <div key={i} style={{ fontSize: "13px", color: "var(--ink, #1a2e2b)", lineHeight: 1.45 }}>
                         <span style={{ color: "var(--accent, #0f766e)", fontWeight: 700, marginRight: "6px" }}>
                           ✓
                         </span>
@@ -596,31 +596,31 @@ export const Ui03Page = () => {
                     gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
                     gap: "10px",
                     paddingTop: "12px",
-                    borderTop: "1px solid var(--line, #dce7e3)",
+                    borderTop: "1px solid var(--line, #dce4e2)",
                     fontSize: "12px",
                   }}
                 >
                   <div>
-                    <div style={{ color: "var(--muted, #566d66)" }}>Người duyệt</div>
-                    <div style={{ fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "2px" }}>
+                    <div style={{ color: "var(--muted, #4a5e5b)" }}>Người duyệt</div>
+                    <div style={{ fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "2px" }}>
                       {activeEncounter.approvedBy}
                     </div>
                   </div>
                   <div>
-                    <div style={{ color: "var(--muted, #566d66)" }}>Thời điểm duyệt</div>
-                    <div style={{ fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "2px" }}>
+                    <div style={{ color: "var(--muted, #4a5e5b)" }}>Thời điểm duyệt</div>
+                    <div style={{ fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "2px" }}>
                       {activeEncounter.approvedAt}
                     </div>
                   </div>
                   <div>
-                    <div style={{ color: "var(--muted, #566d66)" }}>Phiên bản</div>
-                    <div style={{ fontWeight: 700, color: "var(--ink, #0f2922)", marginTop: "2px" }}>
+                    <div style={{ color: "var(--muted, #4a5e5b)" }}>Phiên bản</div>
+                    <div style={{ fontWeight: 700, color: "var(--ink, #1a2e2b)", marginTop: "2px" }}>
                       {activeEncounter.versionNote}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ fontSize: "12px", color: "var(--muted, #566d66)" }}>
+                <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>
                   ⓘ Nội dung chuyên môn chỉ bác sĩ được sửa. Bản lỗi chưa hỗ trợ tải tệp đính kèm.
                 </div>
               </>
@@ -631,4 +631,5 @@ export const Ui03Page = () => {
     </div>
   );
 };
+
 
