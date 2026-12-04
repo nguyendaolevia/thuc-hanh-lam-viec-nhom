@@ -61,13 +61,28 @@ export const Ui04Page = () => {
   const minDate = activePlan?.startDate || "";
   const maxDate = activePlan?.endDate && activePlan.endDate < today ? activePlan.endDate : today;
 
+  function applyDayOrFetch(targetPlanId, nextDate) {
+    const cached = patientCarePlanApi.getCachedDayState(targetPlanId, nextDate);
+    if (cached) {
+      setSelectedPlanId(targetPlanId);
+      setSelectedDate(nextDate);
+      setCompletedIds(cached.completedIds);
+      setDifficultyNote(cached.difficultyNote);
+      setUpdatedAtLabel(cached.updatedAtLabel);
+      setErrorMsg("");
+      return;
+    }
+    setSelectedPlanId(targetPlanId);
+    setSelectedDate(nextDate);
+    fetchPlanState(targetPlanId, nextDate);
+  }
+
   function handlePlanChange(nextPlanId) {
     setBannerMsg("");
     setNoteError("");
     const target = plans.find((p) => p.id === nextPlanId);
     const nextDate = target?.defaultDate || selectedDate;
-    setSelectedPlanId(nextPlanId);
-    fetchPlanState(nextPlanId, nextDate);
+    applyDayOrFetch(nextPlanId, nextDate);
   }
 
   function handleDateChange(nextDate) {
@@ -77,8 +92,11 @@ export const Ui04Page = () => {
     if (maxDate && bounded > maxDate) bounded = maxDate;
     setBannerMsg("");
     setNoteError("");
-    setSelectedDate(bounded);
-    if (activePlan?.id) fetchPlanState(activePlan.id, bounded);
+    if (activePlan?.id) {
+      applyDayOrFetch(activePlan.id, bounded);
+    } else {
+      setSelectedDate(bounded);
+    }
   }
 
   function handleStepDate(delta) {
@@ -92,6 +110,7 @@ export const Ui04Page = () => {
   function handleHistorySelect(entry) {
     if (saving || loading || !entry) return;
     setBannerMsg("");
+    setNoteError("");
     // Mục lịch sử thuộc phiên bản khác thì mở đúng phiên bản đó.
     const owner = entry.planId
       ? plans.find((p) => p.id === entry.planId)
@@ -99,9 +118,7 @@ export const Ui04Page = () => {
         ? plans.find((p) => p.versionLabel === "Phiên bản 1")
         : null;
     if (owner && owner.id !== activePlan?.id) {
-      setSelectedPlanId(owner.id);
-      setSelectedDate(entry.dateIso);
-      fetchPlanState(owner.id, entry.dateIso);
+      applyDayOrFetch(owner.id, entry.dateIso);
       return;
     }
     handleDateChange(entry.dateIso);
@@ -118,6 +135,11 @@ export const Ui04Page = () => {
     if (saving || !activePlan || isReadOnly) return;
     if (difficultyNote.length > MAX_NOTE) {
       setNoteError(`Ghi chú tối đa ${MAX_NOTE} ký tự.`);
+      return;
+    }
+    const hadHistoryOnDay = history.some((h) => h.dateIso === selectedDate && (!h.planId || h.planId === activePlan.id));
+    if (!hadHistoryOnDay && completedIds.length === 0 && !difficultyNote.trim()) {
+      setNoteError("Vui lòng đánh dấu ít nhất một hạng mục đã làm hoặc nhập ghi chú khó khăn.");
       return;
     }
     setSaving(true);
@@ -236,17 +258,44 @@ export const Ui04Page = () => {
               >
                 ‹
               </button>
-              <label htmlFor="ui04-date-input" style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 10px", borderRadius: "8px", border: "1px solid var(--line-strong, #c2d4ce)", background: "#ffffff", color: "var(--ink, #1a2e2b)", fontSize: "12.5px", fontWeight: 600, cursor: "pointer" }}>
+              <label
+                htmlFor="ui04-date-input"
+                style={{
+                  position: "relative",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  height: "36px",
+                  padding: "0 12px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--line-strong, #c2d4ce)",
+                  background: "#ffffff",
+                  color: "var(--ink, #1a2e2b)",
+                  fontSize: "13.5px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  overflow: "hidden",
+                }}
+              >
+                <Icon name="calendar" size={15} />
                 <span>{dayChipLabel}</span>
                 <input
                   id="ui04-date-input"
                   type="date"
+                  aria-label="Chọn ngày ghi nhận"
                   value={selectedDate}
                   min={minDate || undefined}
                   max={maxDate || undefined}
                   disabled={saving || loading}
                   onChange={(e) => handleDateChange(e.target.value)}
-                  style={{ border: "none", background: "transparent", color: "var(--muted, #4a5e5b)", fontSize: "12px", width: "118px" }}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    opacity: 0,
+                    cursor: "pointer",
+                  }}
                 />
               </label>
               <button
@@ -294,13 +343,13 @@ export const Ui04Page = () => {
                 return (
                   <label key={item.id} style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", padding: "12px 4px", borderTop: idx === 0 ? "1px solid var(--line, #dce4e2)" : "none", borderBottom: "1px solid var(--line, #dce4e2)", cursor: saving || isReadOnly ? "default" : "pointer" }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", minWidth: 0 }}>
-                      <input type="checkbox" checked={checked} disabled={saving || isReadOnly} onChange={() => handleToggleItem(item.id)} style={{ width: "18px", height: "18px", marginTop: "2px", accentColor: "var(--accent, #0f766e)", flexShrink: 0 }} />
+                      <input type="checkbox" checked={checked} disabled={saving || isReadOnly} onChange={() => handleToggleItem(item.id)} style={{ width: "22px", height: "22px", marginTop: "1px", accentColor: "var(--accent, #0f766e)", flexShrink: 0, cursor: saving || isReadOnly ? "default" : "pointer" }} />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>{item.title}</div>
-                        <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>{item.instruction}</div>
+                        <div style={{ fontSize: "15px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>{item.title}</div>
+                        <div style={{ fontSize: "13.5px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>{item.instruction}</div>
                       </div>
                     </div>
-                    <span style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)", flexShrink: 0 }}>{item.timeLabel}</span>
+                    <span style={{ fontSize: "13.5px", color: "var(--muted, #4a5e5b)", flexShrink: 0 }}>{item.timeLabel}</span>
                   </label>
                 );
               })}

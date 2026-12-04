@@ -1,5 +1,5 @@
 ﻿export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK || "").trim().toLowerCase() === "true";
 const TOKEN_STORAGE_KEY = "taman_access_token";
 
 export const TIMEZONE = "Asia/Ho_Chi_Minh";

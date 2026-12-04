@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from "react";
 import { patientRecordApi } from "../api";
 import { StateBlock } from "../components/StateBlock";
+import { Icon } from "./aptIcons";
 
 export const Ui03Page = () => {
   const [record, setRecord] = useState(null);
@@ -110,29 +111,13 @@ export const Ui03Page = () => {
 
   if (errorMsg && !record) {
     return (
-      <div style={{ padding: "24px 0", display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div style={{ padding: "24px 0" }}>
         <StateBlock
           status="error"
           errorTitle="Không thể tải hồ sơ"
           errorMessage={errorMsg}
+          onRetry={loadRecord}
         />
-        <div>
-          <button
-            type="button"
-            onClick={loadRecord}
-            style={{
-              padding: "9px 16px",
-              borderRadius: "var(--radius-btn, 10px)",
-              border: "1px solid var(--line-strong, #c2d4ce)",
-              background: "#ffffff",
-              color: "var(--ink, #1a2e2b)",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Thử lại
-          </button>
-        </div>
       </div>
     );
   }
@@ -233,38 +218,27 @@ export const Ui03Page = () => {
             </div>
 
             {[
-              { label: "Mã bệnh nhân", value: profile?.code || "" },
-              { label: "Họ và tên", value: profile?.fullName || "" },
-              { label: "Năm sinh", value: profile?.birthYear || "" },
+              { id: "ui03-id-code", label: "Mã bệnh nhân", value: profile?.code || "" },
+              { id: "ui03-id-name", label: "Họ và tên", value: profile?.fullName || "" },
+              { id: "ui03-id-birthYear", label: "Năm sinh", value: profile?.birthYear || "" },
             ].map((field) => (
-              <div key={field.label} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <div key={field.id} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 <label
+                  htmlFor={field.id}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
                     gap: "5px",
-                    fontSize: "13px",
+                    fontSize: "14px",
                     fontWeight: 600,
                     color: "var(--ink, #1a2e2b)",
                   }}
                 >
                   <span>{field.label}</span>
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#64748b"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
+                  <Icon name="lock" size={13} />
                 </label>
                 <input
+                  id={field.id}
                   type="text"
                   readOnly
                   value={field.value}
@@ -272,9 +246,9 @@ export const Ui03Page = () => {
                     height: "42px",
                     padding: "0 14px",
                     borderRadius: "10px",
-                    border: "1px solid #d7e2de",
-                    background: "#eef3f1",
-                    color: "#64748b",
+                    border: "1px solid var(--line, #dce4e2)",
+                    background: "var(--bg-soft, #eff4f3)",
+                    color: "var(--muted, #6b7d7a)",
                     fontSize: "14px",
                   }}
                 />
@@ -433,18 +407,22 @@ export const Ui03Page = () => {
                 type="submit"
                 disabled={savingContact}
                 style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
                   padding: "9px 16px",
                   borderRadius: "var(--radius-btn, 10px)",
                   border: "none",
                   background: "var(--accent, #0f766e)",
                   color: "var(--accent-ink, #ffffff)",
-                  fontSize: "13px",
+                  fontSize: "14px",
                   fontWeight: 600,
                   cursor: savingContact ? "not-allowed" : "pointer",
                   opacity: savingContact ? 0.65 : 1,
                 }}
               >
-                {savingContact ? "Đang lưu..." : "✓ Lưu liên hệ"}
+                <Icon name="check" size={16} />
+                {savingContact ? "Đang lưu..." : "Lưu liên hệ"}
               </button>
             </div>
           </form>
@@ -595,25 +573,25 @@ export const Ui03Page = () => {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "4px" }}>
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "4px" }}>
                     Tóm tắt
                   </div>
-                  <p style={{ margin: 0, fontSize: "13.5px", color: "var(--ink, #1a2e2b)", lineHeight: 1.55 }}>
+                  <p style={{ margin: 0, fontSize: "14.5px", color: "var(--ink, #1a2e2b)", lineHeight: 1.6 }}>
                     {activeEncounter.summary}
                   </p>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "6px" }}>
+                  <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--ink, #1a2e2b)", marginBottom: "6px" }}>
                     Hướng dẫn sau khám
                   </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     {guidanceList.map((line, i) => (
-                      <div key={i} style={{ fontSize: "13px", color: "var(--ink, #1a2e2b)", lineHeight: 1.45 }}>
-                        <span style={{ color: "var(--accent, #0f766e)", fontWeight: 700, marginRight: "6px" }}>
-                          ✓
+                      <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "14px", color: "var(--ink, #1a2e2b)", lineHeight: 1.5 }}>
+                        <span style={{ color: "var(--accent, #0f766e)", display: "inline-flex", marginTop: "3px", flexShrink: 0 }}>
+                          <Icon name="check" size={15} />
                         </span>
-                        {line}
+                        <span>{line}</span>
                       </div>
                     ))}
                   </div>

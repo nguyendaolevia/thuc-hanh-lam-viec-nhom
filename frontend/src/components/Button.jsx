@@ -1,5 +1,12 @@
 ﻿import "./components.css";
 
+const VARIANT_CLASSES = {
+  primary: "ui-btn--primary",
+  secondary: "ui-btn--secondary",
+  danger: "ui-btn--danger",
+  text: "ui-btn--text",
+};
+
 export function Button({
   children,
   variant = "primary",
@@ -7,9 +14,9 @@ export function Button({
   disabled = false,
   loading = false,
   onClick,
+  ...rest
 }) {
-  const variantClass =
-    variant === "secondary" ? "ui-btn--secondary" : "ui-btn--primary";
+  const variantClass = VARIANT_CLASSES[variant] || "ui-btn--primary";
 
   return (
     <button
@@ -17,6 +24,7 @@ export function Button({
       className={`ui-btn ${variantClass}`}
       disabled={disabled || loading}
       onClick={onClick}
+      {...rest}
     >
       {loading ? "Đang xử lý..." : children}
     </button>

@@ -145,7 +145,7 @@
   color: var(--ink);
 }
 
-.lg-features span {
+.lg-features div span {
   display: block;
   font-size: 13px;
   line-height: 18px;

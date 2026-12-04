@@ -135,6 +135,7 @@ export function Ui09Page() {
     e.preventDefault();
     const qTrim = searchInput.trim();
     setIsCreatingNew(false);
+    creatingRef.current = false;
     setAppliedQuery(qTrim);
     setAppliedDoctorFilter(doctorFilter);
     setPage(1);
@@ -168,6 +169,7 @@ export function Ui09Page() {
 
   async function handleSaveForm(e) {
     e.preventDefault();
+    if (savingForm) return;
     setSaveNotice("");
     const nextErrors = {};
     if (!formFullName.trim()) {
@@ -214,8 +216,13 @@ export function Ui09Page() {
         });
         setIsCreatingNew(false);
         creatingRef.current = false;
+        setPage(1);
+        setSearchInput("");
+        setAppliedQuery("");
+        setDoctorFilter("");
+        setAppliedDoctorFilter("");
         setSaveNotice(`Đã tạo hồ sơ ${created?.code || "bệnh nhân mới"}.`);
-        await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, created?.id || "");
+        await loadPatientsAndDoctors(1, "", "", created?.id || "");
       } else if (selectedPatientId) {
         await patientApi.update(selectedPatientId, {
           fullName: formFullName.trim(),

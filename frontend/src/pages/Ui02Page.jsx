@@ -12,6 +12,16 @@ export function Ui02Page() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [isWide, setIsWide] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= 960 : true));
+
+  useEffect(() => {
+    function handleResize() {
+      setIsWide(window.innerWidth >= 960);
+    }
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   const loadOverview = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -338,11 +348,11 @@ export function Ui02Page() {
         />
       )}
 
-      {/* Lưới 2 cột: Việc chăm sóc hôm nay (trái) & Yêu cầu hỗ trợ + Thông báo (phải) */}
+      {/* Lưới 2 cột theo tỷ lệ Figma (~60/40 trên desktop, 1 cột trên màn hẹp) */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
+          gridTemplateColumns: isWide ? "minmax(0, 1.45fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
           gap: "18px",
           alignItems: "start",
         }}

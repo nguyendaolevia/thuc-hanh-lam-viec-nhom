@@ -220,9 +220,12 @@ function dayState(executions, dateIso) {
   };
 }
 
+const realExecutionsCache = new Map();
+
 async function loadRealCarePlans(planId, dateIso) {
   const list = await requestApi("/care-plans?limit=50");
   const summaries = (list?.items || []).filter((p) => p.status !== "DRAFT");
+  realExecutionsCache.clear();
   if (summaries.length === 0) {
     return { plans: [], selectedPlanId: "", selectedDate: "", completedIds: [], difficultyNote: "", updatedAtLabel: "" };
   }
@@ -240,6 +243,7 @@ async function loadRealCarePlans(planId, dateIso) {
       : a.plan.status === "ACTIVE" ? -1 : 1
   );
   const plans = details.map(({ plan, executions }) => {
+    realExecutionsCache.set(String(plan.planId), executions);
     const defaultDate = clampDate(todayIso(), plan);
     const rootKey = String(plan.rootPlanId || plan.planId);
     return {
@@ -310,6 +314,7 @@ async function saveRealDay({ planId, dateIso, completedIds, difficultyNote }) {
     requestApi(`/care-plans/${encodeURIComponent(planId)}`),
     requestApi(`/care-plans/${encodeURIComponent(planId)}/progress`),
   ]);
+  realExecutionsCache.set(String(planId), progress?.executions || []);
   const state = dayState(result?.executions, dateIso);
   const total = (plan?.items || []).length;
   return {
@@ -375,6 +380,22 @@ export const patientCarePlanApi = {
       completedIds: [...(dayLog.completedIds || [])],
       difficultyNote: dayLog.difficultyNote || "",
       updatedAtLabel: dayLog.updatedAtLabel || `Chưa lưu · ${formatIsoToViDate(chosenDate)}`,
+    };
+  },
+
+  getCachedDayState(planId, dateIso) {
+    if (!USE_MOCK) {
+      const key = String(planId || "");
+      if (!realExecutionsCache.has(key)) return null;
+      return dayState(realExecutionsCache.get(key), dateIso);
+    }
+    const activePlan = carePlanStore.plans.find((p) => p.id === planId);
+    if (!activePlan) return null;
+    const dayLog = activePlan.logsByDate?.[dateIso];
+    return {
+      completedIds: [...(dayLog?.completedIds || [])],
+      difficultyNote: dayLog?.difficultyNote || "",
+      updatedAtLabel: dayLog?.updatedAtLabel || `Chưa lưu · ${formatIsoToViDate(dateIso)}`,
     };
   },
 

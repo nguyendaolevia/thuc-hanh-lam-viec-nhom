@@ -28,14 +28,45 @@
 .ui-btn--secondary {
   height: var(--btn-secondary-h);
   padding: 0 var(--space-4);
-  background-color: transparent;
+  background-color: var(--surface, #ffffff);
   color: var(--ink);
   border: 1px solid var(--line-strong);
   font-size: var(--fs-meta);
 }
 
 .ui-btn--secondary:hover:not(:disabled) {
-  background-color: var(--sidebar-bg);
+  background-color: var(--bg-soft, #eff4f3);
+}
+
+.ui-btn--danger {
+  height: var(--btn-secondary-h);
+  padding: 0 var(--space-4);
+  background-color: var(--surface, #ffffff);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  font-size: var(--fs-meta);
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background-color: var(--danger-soft);
+}
+
+.ui-btn--text {
+  height: auto;
+  padding: 6px 8px;
+  background-color: transparent;
+  color: var(--accent);
+  border: none;
+  font-size: var(--fs-meta);
+}
+
+.ui-btn--text:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+}
+
+.ui-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .ui-btn:disabled {
