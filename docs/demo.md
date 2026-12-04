@@ -18,6 +18,8 @@ HTTP_PORT=8081 HTTPS_PORT=8443 docker compose --profile demo up -d --build
 
 Tắt: `docker compose --profile demo down`. Thêm `-v` để xóa sạch dữ liệu; lần bật sau Flyway tạo lại bảng và dữ liệu mẫu (lịch hẹn tính theo ngày chạy).
 
+> **Lưu ý khi nâng cấp từ bản cũ (Flyway checksum mismatch):** nếu máy từng chạy bản cũ còn volume `pgdata` và backend báo `Migration checksum mismatch`, chạy `docker compose --profile demo down -v` rồi bật lại bằng `docker compose --profile demo up -d --build`.
+
 Máy dev vẫn làm như cũ: `docker compose up -d` chỉ bật PostgreSQL, backend và frontend chạy tay.
 
 ## 2. Chứng chỉ HTTPS (TC-N-08)
@@ -36,16 +38,42 @@ Triển khai lên máy chủ có tên miền thì đặt chứng chỉ thật (v
 
 ## 3. Tài khoản mẫu
 
-Mọi tài khoản mẫu dùng chung mật khẩu `Taman@2026` (xem đầu file `backend/src/main/resources/db/migration/V2__seed_data.sql`).
+### 3.1. Bộ tài khoản kiểm thử theo Excel test case (`V7__qa_seed_data.sql`)
+
+Mọi tài khoản kiểm thử dưới đây dùng mật khẩu **`Test@12345`** (riêng **`admin`** dùng **`Taman@2026`** để giữ tương thích môi trường demo). Ngày lịch hẹn và kế hoạch được Flyway tính **tương đối theo ngày chạy migration**.
+
+| Vai trò | Tài khoản | Mật khẩu | Ghi chú / Trạng thái |
+| --- | --- | --- | --- |
+| Quản trị viên | `admin` | `Taman@2026` | Quản trị viên hoạt động duy nhất (dùng cho UI-12, UI-13) |
+| Bác sĩ (Khoa Tim mạch) | `bs001` | `Test@12345` | BS. Trần Minh Đức — phụ trách `BN-2048`, `BN-2050` |
+| Bác sĩ (Khoa Tim mạch) | `bs002` | `Test@12345` | BS. Phạm Thu Hà — phụ trách `BN-3001` (bác sĩ khác, `bs001` không thấy) |
+| Bác sĩ (trống danh sách) | `bs_moi` | `Test@12345` | Chưa được phân công bệnh nhân (dùng test trạng thái rỗng UI-09) |
+| Nhân viên (Khoa Tim mạch) | `nv001`, `nv002` | `Test@12345` | Cùng Khoa Tim mạch — dùng test 2 nhân viên xử lý cùng đề nghị (`TC-4.3-05`, `TC-4.3-08`) |
+| Bệnh nhân chính | `bn001` | `Test@12345` | `BN-2048` (Nguyễn Văn Thành) — có lịch khám Phòng 204, kế hoạch v1 (đã thay thế) + v2 (hiệu lực), thông báo, yêu cầu hỗ trợ |
+| Bệnh nhân bị khóa | `bn_khoa` | `Test@12345` | Đã khóa (`UI-01` báo khóa tài khoản) |
+| Bệnh nhân mới cấp | `bn_moi` | `Test@12345` | Mật khẩu tạm (`must_change_password = TRUE`, test `TC-1.2-01`..`07`) |
+| Bệnh nhân test UI-12 | `minhanh.nguyen`, `thu.hang.vo`, `vanbinh.le` | `Test@12345` | `minhanh.nguyen` đã liên kết `BN-02468`; `thu.hang.vo` đang hoạt động (test khóa); `vanbinh.le` đã khóa (test mở khóa); hồ sơ `BN-02471` chưa liên kết để tạo mới `quynh.nguyen` |
+| Hồ sơ khác | `BN-2050`, `BN-3001` | — | `BN-2050` có lịch + đề nghị đổi lịch chờ duyệt + yêu cầu `#YC-104`; `BN-2101` cố ý chưa tạo để test thêm mới |
+
+### 3.2. Bộ tài khoản demo gốc (`V2__seed_data.sql`)
+
+Dùng chung mật khẩu **`Taman@2026`** (phục vụ kịch bản khác khoa giữa `NOI` và `TIM`):
 
 | Vai trò | Tài khoản |
 | --- | --- |
 | Quản trị viên | `admin` |
-| Bác sĩ | `bs.an`, `bs.binh` |
-| Nhân viên y tế | `nv.lan`, `nv.minh` |
-| Bệnh nhân | `bn01` … `bn10` (bn01–05 do bs.an phụ trách, bn06–10 do bs.binh) |
+| Bác sĩ | `bs.an` (Khoa Nội), `bs.binh` (Khoa Tim mạch) |
+| Nhân viên y tế | `nv.lan` (Khoa Nội), `nv.minh` (Khoa Tim mạch) |
+| Bệnh nhân | `bn01` … `bn10` (`bn01–05` do `bs.an` phụ trách, `bn06–10` do `bs.binh`) |
 
 ## 4. Hỗ trợ các test case cần nhóm phát triển
+
+**TC-N-04 (tải dữ liệu lớn: 1.000 lịch hẹn & 500 yêu cầu hỗ trợ).** Nạp thêm dữ liệu tải lớn bằng lệnh sau rồi kiểm tra phân trang/lọc trên `UI-10`, `UI-11`, `UI-13`:
+
+```bash
+docker cp docs/seed_load_test.sql taman_db:/tmp/seed_load_test.sql
+docker exec taman_db psql -U taman -d taman -f /tmp/seed_load_test.sql
+```
 
 **TC-N-05 (máy chủ kiểm tra quyền).** Đăng nhập `bn01`, mở DevTools → Console, lấy token bằng `localStorage.getItem("taman_access_token")`, rồi gọi API của nhân viên:
 
