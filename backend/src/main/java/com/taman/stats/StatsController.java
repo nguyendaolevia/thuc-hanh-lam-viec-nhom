@@ -18,6 +18,13 @@ public class StatsController {
         this.statsService = statsService;
     }
 
+    @GetMapping("/operations")
+    public Map<String, Object> operations(@RequestParam(required = false) String fromDate,
+                                          @RequestParam(required = false) String toDate,
+                                          @RequestParam(required = false) String status) {
+        return statsService.operations(fromDate, toDate, status);
+    }
+
     @GetMapping("/overview")
     public Map<String, Object> overview() {
         return statsService.overview();

@@ -115,6 +115,7 @@ public class SupportService {
                 params.addValue("dept", dept);
             }
         }
+        String scopeSql = where.isEmpty() ? "" : " where " + String.join(" and ", where);
         if (type != null && !type.isBlank()) {
             if (!TYPES.contains(type.toUpperCase())) {
                 throw invalid("type", "Loại yêu cầu không hợp lệ");
@@ -122,7 +123,10 @@ public class SupportService {
             where.add("r.type = :type");
             params.addValue("type", type.toUpperCase());
         }
-        if (status != null && !status.isBlank()) {
+        if ("OPEN".equalsIgnoreCase(status)) {
+            // "Chưa hoàn tất" ở UI-11: chờ tiếp nhận + đang xử lý.
+            where.add("r.status <> 'RESOLVED'");
+        } else if (status != null && !status.isBlank()) {
             if (!STATUSES.contains(status.toUpperCase())) {
                 throw invalid("status", "Trạng thái không hợp lệ");
             }
@@ -155,6 +159,14 @@ public class SupportService {
         result.put("total", total == null ? 0 : total);
         result.put("page", current);
         result.put("limit", size);
+        Map<String, Object> counts = jdbc.queryForMap(
+                "select count(*) filter (where r.status = 'PENDING') as pending,"
+                        + " count(*) filter (where r.status = 'IN_PROGRESS') as in_progress"
+                        + " from support_request r join patient p on p.patient_id = r.patient_id" + scopeSql,
+                params);
+        result.put("counts", Map.of(
+                "pending", ((Number) counts.get("pending")).intValue(),
+                "inProgress", ((Number) counts.get("in_progress")).intValue()));
         return result;
     }
 

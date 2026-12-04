@@ -56,7 +56,7 @@ public class PatientService {
         }
         
         if (keyword != null && !keyword.isBlank()) {
-            where.add("(LOWER(p.full_name) LIKE :keyword OR p.patient_code LIKE :keyword OR p.phone LIKE :keyword)");
+            where.add("(LOWER(p.full_name) LIKE :keyword OR LOWER(p.patient_code) LIKE :keyword OR p.phone LIKE :keyword)");
             params.addValue("keyword", "%" + keyword.trim().toLowerCase() + "%");
         }
         
@@ -81,11 +81,13 @@ public class PatientService {
             SELECT p.patient_id, p.patient_code, p.full_name, p.date_of_birth, p.gender,
                    p.phone, p.email, p.address, p.department_id, d.name as department_name,
                    doc.user_id as doctor_id, doc.full_name as doctor_name,
+                   dp.assigned_at, assigner.full_name as assigned_by_name, p.admin_notes,
                    p.created_at
             FROM patient p
             LEFT JOIN department d ON d.department_id = p.department_id
             LEFT JOIN doctor_patient dp ON dp.patient_id = p.patient_id AND dp.ended_at IS NULL
             LEFT JOIN app_user doc ON doc.user_id = dp.doctor_id
+            LEFT JOIN app_user assigner ON assigner.user_id = dp.assigned_by
             """ + whereSql + " ORDER BY p.created_at DESC LIMIT :limit OFFSET :offset",
             params, (rs, i) -> {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -104,6 +106,12 @@ public class PatientService {
                 m.put("doctorId", rs.getObject("doctor_id") != null ? 
                       String.valueOf(rs.getLong("doctor_id")) : null);
                 m.put("doctorName", rs.getString("doctor_name"));
+                m.put("assignedAt", rs.getTimestamp("assigned_at") != null ?
+                      rs.getTimestamp("assigned_at").toInstant().toString() : null);
+                m.put("assignedByName", rs.getString("assigned_by_name"));
+                if (me.is(Role.STAFF)) {
+                    m.put("adminNotes", rs.getString("admin_notes"));
+                }
                 m.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
                 return m;
             });
@@ -202,7 +210,9 @@ public class PatientService {
             try {
                 dob = LocalDate.parse(dateOfBirth);
                 if (dob.isAfter(LocalDate.now())) {
-                    errors.put("dateOfBirth", "Ngày sinh không được ở tương lai");
+                    errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
+                } else if (dob.getYear() < 1900) {
+                    errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
                 }
             } catch (Exception e) {
                 errors.put("dateOfBirth", "Định dạng ngày không hợp lệ (YYYY-MM-DD)");
@@ -215,8 +225,8 @@ public class PatientService {
             errors.put("gender", "Giới tính không hợp lệ");
         }
         
-        if (phone != null && phone.length() > 20) {
-            errors.put("phone", "Số điện thoại tối đa 20 ký tự");
+        if (phone != null && !phone.isBlank() && !validPhone(phone)) {
+            errors.put("phone", PHONE_FORMAT_MESSAGE);
         }
         
         if (email != null && email.length() > 150) {
@@ -236,10 +246,10 @@ public class PatientService {
             .addValue("name", fullName.trim())
             .addValue("dob", dob)
             .addValue("gender", gender.toUpperCase())
-            .addValue("phone", phone == null || phone.isBlank() ? null : phone.trim())
+            .addValue("phone", phone == null || phone.isBlank() ? null : normalizePhone(phone))
             .addValue("email", email == null || email.isBlank() ? null : email.trim())
             .addValue("address", address == null || address.isBlank() ? null : address.trim())
-            .addValue("dept", departmentId)
+            .addValue("dept", departmentId != null ? departmentId : guard.departmentOf(me.userId()))
             .addValue("notes", adminNotes == null || adminNotes.isBlank() ? null : adminNotes.trim())
             .addValue("by", me.userId());
         
@@ -273,7 +283,9 @@ public class PatientService {
             try {
                 dob = LocalDate.parse(dateOfBirth);
                 if (dob.isAfter(LocalDate.now())) {
-                    errors.put("dateOfBirth", "Ngày sinh không được ở tương lai");
+                    errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
+                } else if (dob.getYear() < 1900) {
+                    errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
                 }
             } catch (Exception e) {
                 errors.put("dateOfBirth", "Định dạng ngày không hợp lệ (YYYY-MM-DD)");
@@ -426,7 +438,11 @@ public class PatientService {
     /** Danh sách bác sĩ đang hoạt động cho ô chọn "Bác sĩ phụ trách" (UI-09) và bộ lọc. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> doctors(Long departmentId) {
-        guard.requireRole(Role.STAFF, Role.DOCTOR, Role.ADMIN);
+        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR, Role.ADMIN);
+        if (departmentId == null && me.is(Role.STAFF)) {
+            // TC-4.1-13: nhân viên chỉ chọn được bác sĩ trong khoa của mình.
+            departmentId = guard.departmentOf(me.userId());
+        }
         MapSqlParameterSource params = new MapSqlParameterSource();
         String filter = "";
         if (departmentId != null) {
