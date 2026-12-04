@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +36,8 @@ public class CarePlanController {
     public record CreateVersionRequest(String changeReason) {}
 
     public record RecordExecutionRequest(String execDate, String status, String note) {}
+
+    public record DayLogRequest(List<Long> completedItemIds, String note) {}
 
     @GetMapping
     public Map<String, Object> list(@RequestParam(required = false) Long patientId,
@@ -84,8 +87,15 @@ public class CarePlanController {
 
     @GetMapping("/{id}/progress")
     public Map<String, Object> getProgress(@PathVariable long id,
-                                          @RequestParam String fromDate,
-                                          @RequestParam String toDate) {
+                                          @RequestParam(required = false) String fromDate,
+                                          @RequestParam(required = false) String toDate) {
         return carePlanService.getProgress(id, fromDate, toDate);
+    }
+
+    /** UI-04: lưu ghi nhận cả ngày trong một lần (hạng mục đã làm + ghi chú khó khăn). */
+    @PutMapping("/{id}/days/{date}")
+    public Map<String, Object> saveDay(@PathVariable long id, @PathVariable String date,
+                                       @RequestBody DayLogRequest body) {
+        return carePlanService.saveDayLog(id, date, body.completedItemIds(), body.note());
     }
 }

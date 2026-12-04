@@ -158,13 +158,13 @@ public class DashboardService {
             AND a.status IN ('CONFIRMED', 'COMPLETED')
             AND (
                 (:isDoctor = true AND a.doctor_id = :uid)
-                OR (:isDoctor = false AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept))
+                OR (:isDoctor = false AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept))
             )
             ORDER BY a.start_at
             LIMIT 10
             """, params
-                .addValue("start", startOfDay)
-                .addValue("end", endOfDay)
+                .addValue("start", java.sql.Timestamp.from(startOfDay))
+                .addValue("end", java.sql.Timestamp.from(endOfDay))
                 .addValue("isDoctor", me.is(Role.DOCTOR)), (rs, i) -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("appointmentId", String.valueOf(rs.getLong("appointment_id")));
@@ -185,7 +185,7 @@ public class DashboardService {
             FROM support_request sr
             JOIN patient p ON p.patient_id = sr.patient_id
             WHERE sr.status IN ('PENDING', 'IN_PROGRESS')
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             ORDER BY sr.created_at
             LIMIT 5
             """, params, (rs, i) -> {
@@ -209,7 +209,7 @@ public class DashboardService {
             JOIN patient p ON p.patient_id = a.patient_id
             JOIN appointment_slot s_new ON s_new.slot_id = rr.desired_slot_id
             WHERE rr.status = 'PENDING'
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             ORDER BY rr.created_at
             LIMIT 5
             """, params, (rs, i) -> {
@@ -231,22 +231,22 @@ public class DashboardService {
                  WHERE a.start_at >= :start AND a.start_at < :end
                  AND a.status = 'CONFIRMED'
                  AND ((:isDoctor = true AND a.doctor_id = :uid)
-                      OR (:isDoctor = false AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)))
+                      OR (:isDoctor = false AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)))
                 ) as appointments_today,
                 (SELECT COUNT(*) FROM support_request sr
                  JOIN patient p ON p.patient_id = sr.patient_id
                  WHERE sr.status IN ('PENDING', 'IN_PROGRESS')
-                 AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+                 AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
                 ) as pending_support,
                 (SELECT COUNT(*) FROM reschedule_request rr
                  JOIN appointment a ON a.appointment_id = rr.appointment_id
                  JOIN patient p ON p.patient_id = a.patient_id
                  WHERE rr.status = 'PENDING'
-                 AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+                 AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
                 ) as pending_reschedules
             """, params
-                .addValue("start", startOfDay)
-                .addValue("end", endOfDay)
+                .addValue("start", java.sql.Timestamp.from(startOfDay))
+                .addValue("end", java.sql.Timestamp.from(endOfDay))
                 .addValue("isDoctor", me.is(Role.DOCTOR)));
         
         return Map.of(

@@ -106,6 +106,11 @@ public class VisitService {
         
         Map<String, Object> visit = rows.get(0);
         guard.checkPatient(Long.parseLong((String) visit.get("patientId")));
+        boolean patientView = com.taman.auth.CurrentUser.get().is(Role.PATIENT);
+        if (patientView && !"PUBLISHED".equals(visit.get("status"))) {
+            // Bệnh nhân không biết tới lần khám chưa ban hành.
+            throw ApiException.notFound("VISIT_NOT_FOUND", "Không tìm thấy lần khám");
+        }
         
         List<Map<String, Object>> versions = jdbc.query("""
             SELECT vv.visit_version_id, vv.version_no, vv.diagnosis, vv.allergies,
@@ -137,6 +142,13 @@ public class VisitService {
                 return m;
             });
         
+        if (patientView) {
+            // Chỉ phiên bản đang ban hành, không lộ bản nháp hay bản cũ.
+            Object published = visit.get("publishedVersionNo");
+            versions = versions.stream()
+                .filter(v -> published != null && String.valueOf(published).equals(String.valueOf(v.get("versionNo"))))
+                .toList();
+        }
         visit.put("versions", versions);
         
         return visit;
@@ -225,8 +237,8 @@ public class VisitService {
                 .addValue("vid", visitId)
                 .addValue("vno", versionNo));
         
-        audit.record(me.userId(), "VISIT_VERSION_APPROVE", "visit_version", visitId, 
-                    "Version " + versionNo);
+        // audit_log không được chứa nội dung lâm sàng (chk_audit_no_clinical_content) nên reason để null.
+        audit.record(me.userId(), "VISIT_VERSION_APPROVE", "visit", visitId, null);
         
         return detail(visitId);
     }
@@ -260,19 +272,10 @@ public class VisitService {
             throw ApiException.notFound("VISIT_NOT_FOUND", "Không tìm thấy lần khám");
         }
         
-        audit.record(me.userId(), "VISIT_PUBLISH", "visit", visitId, "Version " + versionNo);
+        audit.record(me.userId(), "VISIT_PUBLISH", "visit", visitId, null);
         
         long patientId = Long.parseLong((String) visit.get("patientId"));
-        Long patientUserId = jdbc.queryForObject(
-            "SELECT user_id FROM patient WHERE patient_id = :id",
-            new MapSqlParameterSource("id", patientId), Long.class);
-        
-        if (patientUserId != null) {
-            notifications.send(patientUserId, "CARE_PLAN_PUBLISHED",
-                "Tóm tắt sau khám ngày " + visit.get("visitDate") + " đã được công bố",
-                "VISIT", visitId);
-        }
-        
+        // Bảng notification không có loại nguồn VISIT; bệnh nhân xem tóm tắt mới ở UI-03.
         return detail(visitId);
     }
 
@@ -309,8 +312,7 @@ public class VisitService {
                 .addValue("vid", visitId)
                 .addValue("oldVno", latestVersion.get("versionNo")));
         
-        audit.record(me.userId(), "VISIT_VERSION_CREATE", "visit", visitId, 
-                    "Version " + newVersionNo + ": " + changeReason);
+        audit.record(me.userId(), "VISIT_VERSION_CREATE", "visit", visitId, null);
         
         return detail(visitId);
     }
@@ -318,12 +320,17 @@ public class VisitService {
     @Transactional(readOnly = true)
     public Map<String, Object> list(Long patientId, Long doctorId, String status, 
                                    int page, int limit) {
-        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR);
+        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR, Role.PATIENT);
         
         MapSqlParameterSource params = new MapSqlParameterSource();
         List<String> where = new ArrayList<>();
         
-        if (me.is(Role.DOCTOR)) {
+        if (me.is(Role.PATIENT)) {
+            // Bệnh nhân chỉ thấy lần khám của chính mình đã ban hành.
+            where.add("v.patient_id = :myPid");
+            where.add("v.status = 'PUBLISHED'");
+            params.addValue("myPid", guard.currentPatientId());
+        } else if (me.is(Role.DOCTOR)) {
             where.add("v.doctor_id = :me");
             params.addValue("me", me.userId());
         } else {

@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -45,6 +46,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleBadParam(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.badRequest().body(new ApiError("VALIDATION_ERROR", "Tham số không hợp lệ",
                 Map.of(ex.getName(), "Giá trị không hợp lệ")));
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiError> handleMissingParam(MissingServletRequestParameterException ex) {
+        return ResponseEntity.badRequest().body(new ApiError("VALIDATION_ERROR", "Thiếu tham số bắt buộc",
+                Map.of(ex.getParameterName(), "Bắt buộc")));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

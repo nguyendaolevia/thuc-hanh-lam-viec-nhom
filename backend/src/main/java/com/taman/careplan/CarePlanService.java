@@ -47,6 +47,7 @@ public class CarePlanService {
         if (me.is(Role.PATIENT)) {
             long myPatientId = guard.currentPatientId();
             where.add("cp.patient_id = :pid");
+            where.add("cp.status <> 'DRAFT'");
             params.addValue("pid", myPatientId);
         } else if (me.is(Role.DOCTOR)) {
             where.add("EXISTS (SELECT 1 FROM doctor_patient dp WHERE dp.patient_id = cp.patient_id AND dp.doctor_id = :me AND dp.ended_at IS NULL)");
@@ -60,8 +61,8 @@ public class CarePlanService {
         }
         
         if (patientId != null) {
-            where.add("cp.patient_id = :pid");
-            params.addValue("pid", patientId);
+            where.add("cp.patient_id = :filterPid");
+            params.addValue("filterPid", patientId);
         }
         
         if (status != null && !status.isBlank()) {
@@ -156,6 +157,10 @@ public class CarePlanService {
         
         Map<String, Object> plan = rows.get(0);
         guard.checkPatient(Long.parseLong((String) plan.get("patientId")));
+        if (com.taman.auth.CurrentUser.get().is(Role.PATIENT) && "DRAFT".equals(plan.get("status"))) {
+            // Bệnh nhân không thấy kế hoạch chưa ban hành.
+            throw ApiException.notFound("PLAN_NOT_FOUND", "Không tìm thấy kế hoạch chăm sóc");
+        }
         
         // Lấy danh sách hạng mục
         List<Map<String, Object>> careItems = jdbc.query("""
@@ -399,7 +404,7 @@ public class CarePlanService {
         
         if (patientUserId != null) {
             notifications.send(patientUserId, "CARE_PLAN_PUBLISHED",
-                "Kế hoạch chăm sóc mới đã được ban hành: " + plan.get("title"),
+                "Bác sĩ đã ban hành kế hoạch chăm sóc mới",
                 "CARE_PLAN", planId);
         }
         
@@ -452,8 +457,7 @@ public class CarePlanService {
                 .addValue("newPid", newPlanId)
                 .addValue("oldPid", planId));
         
-        audit.record(me.userId(), "PLAN_VERSION_CREATE", "care_plan", newPlanId, 
-                    "Version " + newVersionNo + ": " + changeReason);
+        audit.record(me.userId(), "PLAN_VERSION_CREATE", "care_plan", newPlanId, null);
         
         return detail(newPlanId);
     }
@@ -552,20 +556,40 @@ public class CarePlanService {
     public Map<String, Object> getProgress(long planId, String fromDate, String toDate) {
         Map<String, Object> plan = detail(planId);
         
-        if (!"ACTIVE".equals(plan.get("status"))) {
+        if ("DRAFT".equals(plan.get("status"))) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAN_NOT_ACTIVE",
-                "Chỉ xem tiến độ của kế hoạch đang hiệu lực");
+                "Kế hoạch chưa ban hành nên chưa có tiến độ");
         }
         
+        // Không truyền ngày: từ ngày bắt đầu kế hoạch đến hôm nay (không quá ngày kết thúc).
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
         LocalDate from;
         LocalDate to;
         try {
-            from = LocalDate.parse(fromDate);
-            to = LocalDate.parse(toDate);
+            from = fromDate == null || fromDate.isBlank()
+                ? LocalDate.parse(String.valueOf(plan.get("startDate"))) : LocalDate.parse(fromDate);
+            if (toDate == null || toDate.isBlank()) {
+                to = today;
+                Object end = plan.get("endDate");
+                if (end != null && LocalDate.parse(String.valueOf(end)).isBefore(to)) {
+                    to = LocalDate.parse(String.valueOf(end));
+                }
+                if (to.isBefore(from)) {
+                    to = from;
+                }
+            } else {
+                to = LocalDate.parse(toDate);
+            }
         } catch (Exception e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
                 "Định dạng ngày không hợp lệ", Map.of("date", "YYYY-MM-DD"));
         }
+        if (to.isBefore(from)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE",
+                "Ngày kết thúc phải sau ngày bắt đầu");
+        }
+        fromDate = from.toString();
+        toDate = to.toString();
         
         List<Map<String, Object>> executions = jdbc.query("""
             SELECT ce.execution_id, ce.item_id, ci.title as item_title,
@@ -594,7 +618,7 @@ public class CarePlanService {
         
         // Tính thống kê
         long totalItems = ((List<?>) plan.get("items")).size();
-        long totalDays = from.until(to).getDays() + 1;
+        long totalDays = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1;
         long totalExpected = totalItems * totalDays;
         long totalDone = executions.stream().filter(e -> "DONE".equals(e.get("status"))).count();
         long totalSkipped = executions.stream().filter(e -> "SKIPPED".equals(e.get("status"))).count();
@@ -617,5 +641,64 @@ public class CarePlanService {
                 "completionRate", String.format("%.1f", completionRate)
             )
         );
+    }
+
+    /**
+     * UI-04: ghi nhận một ngày. Hạng mục có trong completedItemIds là DONE, còn lại SKIPPED
+     * (chỉ ghi SKIPPED khi ngày đó đã có ghi nhận, hoặc khi có ghi chú). Ghi chú khó khăn lưu cùng mọi hạng mục của ngày.
+     */
+    @Transactional
+    public Map<String, Object> saveDayLog(long planId, String date, List<Long> completedItemIds, String note) {
+        guard.requireRole(Role.PATIENT);
+        Map<String, Object> plan = detail(planId);
+        if (!"ACTIVE".equals(plan.get("status"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAN_NOT_ACTIVE",
+                "Kế hoạch đã có phiên bản mới. Tải lại để ghi nhận theo phiên bản hiện hành.");
+        }
+        LocalDate day;
+        try {
+            day = LocalDate.parse(date);
+        } catch (Exception e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
+                "Định dạng ngày không hợp lệ", Map.of("date", "YYYY-MM-DD"));
+        }
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate start = LocalDate.parse(String.valueOf(plan.get("startDate")));
+        Object endValue = plan.get("endDate");
+        if (day.isAfter(today)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "FUTURE_DATE",
+                "Không ghi nhận trước cho ngày chưa tới", Map.of("date", "Chọn hôm nay hoặc ngày đã qua"));
+        }
+        if (day.isBefore(start) || (endValue != null && day.isAfter(LocalDate.parse(String.valueOf(endValue))))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OUT_OF_PLAN_RANGE",
+                "Ngày này nằm ngoài thời gian của kế hoạch", Map.of("date", "Ngoài thời gian kế hoạch"));
+        }
+        String cleanNote = note == null || note.isBlank() ? null : note.trim();
+        if (cleanNote != null && cleanNote.length() > 1000) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu chưa hợp lệ",
+                Map.of("note", "Ghi chú tối đa 1000 ký tự"));
+        }
+        java.util.Set<Long> done = new java.util.HashSet<>(completedItemIds == null ? List.of() : completedItemIds);
+        List<Long> itemIds = new ArrayList<>();
+        for (Object item : (List<?>) plan.get("items")) {
+            itemIds.add(Long.parseLong(String.valueOf(((Map<?, ?>) item).get("itemId"))));
+        }
+        if (!itemIds.containsAll(done)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu chưa hợp lệ",
+                Map.of("completedItemIds", "Có hạng mục không thuộc kế hoạch này"));
+        }
+        Integer existing = jdbc.queryForObject("""
+            SELECT COUNT(*) FROM care_execution ce JOIN care_item ci ON ci.item_id = ce.item_id
+            WHERE ci.plan_id = :id AND ce.exec_date = :date
+            """, new MapSqlParameterSource().addValue("id", planId).addValue("date", day), Integer.class);
+        boolean hadLog = existing != null && existing > 0;
+        for (Long itemId : itemIds) {
+            if (done.contains(itemId)) {
+                recordExecution(itemId, day.toString(), "DONE", cleanNote);
+            } else if (hadLog || cleanNote != null) {
+                recordExecution(itemId, day.toString(), "SKIPPED", cleanNote);
+            }
+        }
+        return getProgress(planId, day.toString(), day.toString());
     }
 }

@@ -42,14 +42,14 @@ public class StatsService {
         // Tổng số bệnh nhân
         Integer totalPatients = jdbc.queryForObject("""
             SELECT COUNT(*) FROM patient p
-            WHERE :dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept
+            WHERE CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept
             """, params, Integer.class);
         
         // Tổng số bác sĩ
         Integer totalDoctors = jdbc.queryForObject("""
             SELECT COUNT(*) FROM app_user
             WHERE role = 'DOCTOR' AND is_active = true
-            AND (:dept IS NULL OR department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR department_id = :dept)
             """, params, Integer.class);
         
         // Lịch hẹn hôm nay
@@ -58,7 +58,7 @@ public class StatsService {
             JOIN patient p ON p.patient_id = a.patient_id
             WHERE DATE(a.start_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = CURRENT_DATE
             AND a.status = 'CONFIRMED'
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             """, params, Integer.class);
         
         // Yêu cầu hỗ trợ đang chờ
@@ -66,7 +66,7 @@ public class StatsService {
             SELECT COUNT(*) FROM support_request sr
             JOIN patient p ON p.patient_id = sr.patient_id
             WHERE sr.status IN ('PENDING', 'IN_PROGRESS')
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             """, params, Integer.class);
         
         // Đề nghị đổi lịch đang chờ
@@ -75,7 +75,7 @@ public class StatsService {
             JOIN appointment a ON a.appointment_id = rr.appointment_id
             JOIN patient p ON p.patient_id = a.patient_id
             WHERE rr.status = 'PENDING'
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             """, params, Integer.class);
         
         // Kế hoạch chăm sóc đang hiệu lực
@@ -83,7 +83,7 @@ public class StatsService {
             SELECT COUNT(*) FROM care_plan cp
             JOIN patient p ON p.patient_id = cp.patient_id
             WHERE cp.status = 'ACTIVE'
-            AND (:dept IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
+            AND (CAST(:dept AS bigint) IS NULL OR p.department_id IS NULL OR p.department_id = :dept)
             """, params, Integer.class);
         
         return Map.of(
@@ -153,6 +153,10 @@ public class StatsService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
                 "Định dạng ngày không hợp lệ", Map.of("date", "YYYY-MM-DD"));
         }
+        if (to.isBefore(from)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE",
+                "Ngày kết thúc phải sau ngày bắt đầu");
+        }
         
         MapSqlParameterSource params = new MapSqlParameterSource()
             .addValue("from", from.atStartOfDay())
@@ -212,6 +216,10 @@ public class StatsService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
                 "Định dạng ngày không hợp lệ", Map.of("date", "YYYY-MM-DD"));
         }
+        if (to.isBefore(from)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE",
+                "Ngày kết thúc phải sau ngày bắt đầu");
+        }
         
         int size = Math.clamp(limit, 1, 50);
         
@@ -257,6 +265,10 @@ public class StatsService {
         } catch (Exception e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
                 "Định dạng ngày không hợp lệ", Map.of("date", "YYYY-MM-DD"));
+        }
+        if (to.isBefore(from)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE",
+                "Ngày kết thúc phải sau ngày bắt đầu");
         }
         
         MapSqlParameterSource params = new MapSqlParameterSource()

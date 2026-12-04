@@ -152,6 +152,10 @@ public class PatientService {
         }
         
         Map<String, Object> patient = rows.get(0);
+        if (!com.taman.auth.CurrentUser.get().is(Role.STAFF)) {
+            // Ghi chú hành chính chỉ dành cho nhân viên y tế.
+            patient.remove("adminNotes");
+        }
         
         // Lấy bác sĩ đang phụ trách
         List<Map<String, Object>> doctors = jdbc.query("""
@@ -280,6 +284,9 @@ public class PatientService {
             !List.of("MALE", "FEMALE", "OTHER").contains(gender.toUpperCase())) {
             errors.put("gender", "Giới tính không hợp lệ");
         }
+        if (phone != null && !phone.isBlank() && !validPhone(phone)) {
+            errors.put("phone", PHONE_FORMAT_MESSAGE);
+        }
         
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", 
@@ -303,7 +310,7 @@ public class PatientService {
         }
         if (phone != null) {
             updates.add("phone = :phone");
-            params.addValue("phone", phone.isBlank() ? null : phone.trim());
+            params.addValue("phone", phone.isBlank() ? null : normalizePhone(phone));
         }
         if (email != null) {
             updates.add("email = :email");
@@ -369,20 +376,75 @@ public class PatientService {
         audit.record(me.userId(), "PATIENT_ASSIGN_DOCTOR", "patient", patientId, 
                     "Doctor ID: " + doctorId);
         
-        // Gửi thông báo cho bệnh nhân
-        Long patientUserId = jdbc.queryForObject(
-            "SELECT user_id FROM patient WHERE patient_id = :id",
-            new MapSqlParameterSource("id", patientId), Long.class);
-        
-        if (patientUserId != null) {
-            String doctorName = jdbc.queryForObject(
-                "SELECT full_name FROM app_user WHERE user_id = :id",
-                new MapSqlParameterSource("id", doctorId), String.class);
-            notifications.send(patientUserId, "CARE_PLAN_PUBLISHED",
-                "Bạn đã được phân công bác sĩ phụ trách: " + doctorName,
-                "PATIENT", patientId);
-        }
-        
+        // Bảng notification không có loại thông báo phân công bác sĩ; bệnh nhân thấy bác sĩ mới ở UI-03.
         return detail(patientId);
+    }
+
+    static final String PHONE_FORMAT_MESSAGE = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0";
+
+    static String normalizePhone(String phone) {
+        return phone.replaceAll("[\\s.\\-]", "");
+    }
+
+    static boolean validPhone(String phone) {
+        return normalizePhone(phone).matches("0\\d{9}");
+    }
+
+    /** UI-03: hồ sơ của chính bệnh nhân đang đăng nhập (không có ghi chú hành chính). */
+    @Transactional(readOnly = true)
+    public Map<String, Object> myProfile() {
+        return detail(guard.currentPatientId());
+    }
+
+    /** UI-03: bệnh nhân tự sửa số điện thoại và địa chỉ; cả hai bắt buộc. */
+    @Transactional
+    public Map<String, Object> updateMyContact(String phone, String address) {
+        long patientId = guard.currentPatientId();
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (phone == null || phone.isBlank()) {
+            errors.put("phone", "Vui lòng nhập số điện thoại");
+        } else if (!validPhone(phone)) {
+            errors.put("phone", PHONE_FORMAT_MESSAGE);
+        }
+        if (address == null || address.isBlank()) {
+            errors.put("address", "Vui lòng nhập địa chỉ");
+        } else if (address.trim().length() > 255) {
+            errors.put("address", "Địa chỉ tối đa 255 ký tự");
+        }
+        if (!errors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu chưa hợp lệ", errors);
+        }
+        jdbc.update("UPDATE patient SET phone = :phone, address = :address, updated_at = now() WHERE patient_id = :id",
+            new MapSqlParameterSource()
+                .addValue("phone", normalizePhone(phone))
+                .addValue("address", address.trim())
+                .addValue("id", patientId));
+        audit.record(com.taman.auth.CurrentUser.id(), "PATIENT_CONTACT_UPDATE", "patient", patientId, null);
+        return detail(patientId);
+    }
+
+    /** Danh sách bác sĩ đang hoạt động cho ô chọn "Bác sĩ phụ trách" (UI-09) và bộ lọc. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> doctors(Long departmentId) {
+        guard.requireRole(Role.STAFF, Role.DOCTOR, Role.ADMIN);
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        String filter = "";
+        if (departmentId != null) {
+            filter = " and u.department_id = :dept";
+            params.addValue("dept", departmentId);
+        }
+        return jdbc.query("""
+            select u.user_id, u.full_name, u.department_id, d.name as department_name
+              from app_user u left join department d on d.department_id = u.department_id
+             where u.role = 'DOCTOR' and u.is_active = true""" + filter + " order by u.full_name",
+            params, (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", String.valueOf(rs.getLong("user_id")));
+                m.put("fullName", rs.getString("full_name"));
+                long dept = rs.getLong("department_id");
+                m.put("departmentId", rs.wasNull() ? null : String.valueOf(dept));
+                m.put("departmentName", rs.getString("department_name"));
+                return m;
+            });
     }
 }
