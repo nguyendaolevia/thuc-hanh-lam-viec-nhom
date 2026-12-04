@@ -142,6 +142,22 @@ public class VisitService {
         return visit;
     }
 
+    private List<Map<?, ?>> versionsFrom(Map<String, Object> visit) {
+        Object value = visit.get("versions");
+        if (!(value instanceof List<?> versionList)) {
+            throw new IllegalStateException("Visit details do not contain a versions list.");
+        }
+
+        List<Map<?, ?>> versions = new ArrayList<>(versionList.size());
+        for (Object version : versionList) {
+            if (!(version instanceof Map<?, ?> versionMap)) {
+                throw new IllegalStateException("Visit details contain an invalid version entry.");
+            }
+            versions.add(versionMap);
+        }
+        return versions;
+    }
+
     @Transactional
     public Map<String, Object> updateVersion(long visitId, int versionNo, String diagnosis,
                                             List<String> allergies, String summary, String instructions) {
@@ -149,8 +165,8 @@ public class VisitService {
         
         Map<String, Object> visit = detail(visitId);
         
-        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
-        Map<String, Object> targetVersion = versions.stream()
+        List<Map<?, ?>> versions = versionsFrom(visit);
+        Map<?, ?> targetVersion = versions.stream()
             .filter(v -> (int) v.get("versionNo") == versionNo)
             .findFirst()
             .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
@@ -189,8 +205,8 @@ public class VisitService {
         
         Map<String, Object> visit = detail(visitId);
         
-        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
-        Map<String, Object> targetVersion = versions.stream()
+        List<Map<?, ?>> versions = versionsFrom(visit);
+        Map<?, ?> targetVersion = versions.stream()
             .filter(v -> (int) v.get("versionNo") == versionNo)
             .findFirst()
             .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
@@ -221,8 +237,8 @@ public class VisitService {
         
         Map<String, Object> visit = detail(visitId);
         
-        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
-        Map<String, Object> targetVersion = versions.stream()
+        List<Map<?, ?>> versions = versionsFrom(visit);
+        Map<?, ?> targetVersion = versions.stream()
             .filter(v -> (int) v.get("versionNo") == versionNo)
             .findFirst()
             .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
@@ -276,8 +292,8 @@ public class VisitService {
                 "Chỉ tạo version mới khi lần khám đã công bố");
         }
         
-        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
-        Map<String, Object> latestVersion = versions.get(0);
+        List<Map<?, ?>> versions = versionsFrom(visit);
+        Map<?, ?> latestVersion = versions.get(0);
         int newVersionNo = (int) latestVersion.get("versionNo") + 1;
         
         jdbc.update("""
