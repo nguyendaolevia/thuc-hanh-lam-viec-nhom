@@ -75,20 +75,33 @@ export const patientApi = {
     return { items, total: filtered.length };
   },
 
-  async create({ fullName, dateOfBirth, gender, phone, address, assignedDoctorId = null }) {
+  /** patientCode để trống thì máy chủ tự cấp; assignedDoctorId có thì phân công luôn trong cùng giao dịch. */
+  async create({ patientCode = null, fullName, dateOfBirth, gender, phone, address, assignedDoctorId = null }) {
     if (!USE_MOCK) {
       const created = await requestApi("/patients", {
         method: "POST",
-        body: JSON.stringify({ fullName, dateOfBirth, gender, phone, address }),
+        body: JSON.stringify({
+          patientCode,
+          fullName,
+          dateOfBirth,
+          gender,
+          phone,
+          address,
+          doctorId: assignedDoctorId ? Number(assignedDoctorId) : null,
+        }),
       });
       return toRow(created);
     }
 
     await delay(350);
+    const code = patientCode ? String(patientCode).trim().toUpperCase() : "";
+    if (code && mockPatients.some((p) => String(p.code).toUpperCase() === code)) {
+      throw createApiError(400, "VALIDATION_ERROR", "Dữ liệu không hợp lệ", { patientCode: "Mã bệnh nhân đã tồn tại" });
+    }
     const nextNum = String(mockPatients.length + 1).padStart(3, "0");
     const created = {
       id: `pat-${Date.now()}`,
-      code: `BN${nextNum}`,
+      code: code || `BN${nextNum}`,
       fullName: fullName.trim(),
       dateOfBirth,
       gender,

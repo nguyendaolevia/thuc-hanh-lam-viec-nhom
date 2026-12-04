@@ -80,7 +80,9 @@ export async function requestApi(path, options = {}) {
 
   if (!response.ok) {
     // WRONG_PASSWORD, INVALID_CREDENTIALS cũng là 401 nhưng không phải hết phiên.
-    if (response.status === 401 && payload?.code === "UNAUTHORIZED" && token) {
+    // Khi người dùng đã ở màn hình trong app mà token bị xóa / hết hạn (TC-C-06), mọi API ngoài /auth/login và /auth/me đều đưa về UI-01.
+    const isAuthProbe = path === "/auth/login" || path === "/auth/me";
+    if (response.status === 401 && payload?.code === "UNAUTHORIZED" && (token || !isAuthProbe)) {
       setAccessToken(null);
       emitSession("expired");
     } else if (response.status === 403 && payload?.code === "PASSWORD_CHANGE_REQUIRED") {

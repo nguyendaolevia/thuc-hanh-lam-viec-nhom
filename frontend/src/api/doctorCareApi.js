@@ -267,7 +267,8 @@ async function saveRealCarePlan({ name, startDate, endDate, items, publish, visi
     throw createApiError(400, "EMPTY_CARE_ITEM", "Không được để trống hạng mục.");
   }
   const body = {
-    title: String(name || "").trim() || "Kế hoạch chưa đặt tên",
+    // Bản nháp được để trống tên (TC-3.3-04); máy chủ chặn khi ban hành.
+    title: String(name || "").trim(),
     startDate,
     endDate: endDate || null,
     items: cleanItems,
@@ -282,15 +283,21 @@ async function saveRealCarePlan({ name, startDate, endDate, items, publish, visi
       body: JSON.stringify({ changeReason: "Bác sĩ cập nhật kế hoạch chăm sóc" }),
     });
     draftId = created.planId;
+    realContext.draftPlanId = draftId;
     await requestApi(`/care-plans/${encodeURIComponent(draftId)}`, { method: "PATCH", body: JSON.stringify(body) });
   } else {
     const created = await requestApi("/care-plans", {
       method: "POST",
       body: JSON.stringify({ ...body, patientId: Number(realContext.patientId), visitId: visitId ? Number(visitId) : null }),
+    }).catch((err) => {
+      if (err?.fieldErrors?.visitId) {
+        throw createApiError(400, "NO_ENCOUNTER", "Cần có lần khám trước khi lập kế hoạch. Nhấn “+ Lần khám mới”.");
+      }
+      throw err;
     });
     draftId = created.planId;
+    realContext.draftPlanId = draftId;
   }
-  realContext.draftPlanId = draftId;
   let publishedNo = null;
   if (publish) {
     const published = await requestApi(`/care-plans/${encodeURIComponent(draftId)}/publish`, { method: "POST" });
@@ -312,12 +319,32 @@ async function saveRealCarePlan({ name, startDate, endDate, items, publish, visi
 }
 
 export const doctorCareApi = {
-  async getWorkspace(patientCode = "BN-2048") {
+  /** patientRef: mã số bệnh nhân (patientId); để trống thì mở bệnh nhân đầu tiên được giao. */
+  async getWorkspace(patientRef = "") {
     if (!USE_MOCK) {
-      return loadRealWorkspace(patientCode);
+      return loadRealWorkspace(patientRef);
     }
     await delay(250);
     return structuredClone(store);
+  },
+
+  /** Tạo lần khám hôm nay cho bệnh nhân đang mở; bác sĩ là người đăng nhập. → { encounterId, encounters } */
+  async createEncounter() {
+    if (!USE_MOCK) {
+      if (!realContext.patientId) {
+        throw createApiError(400, "NO_PATIENT", "Chưa mở hồ sơ bệnh nhân.");
+      }
+      const visit = await requestApi("/visits", {
+        method: "POST",
+        body: JSON.stringify({ patientId: Number(realContext.patientId), visitDate: todayIso() }),
+      });
+      return { encounterId: visit.visitId, encounters: await loadEncounters(realContext.patientId) };
+    }
+    await delay(250);
+    const date = todayIso();
+    const id = `enc-${date}-${store.encounters.length + 1}`;
+    store.encounters.unshift({ id, label: encounterLabel(date, "DRAFT"), visitDate: date, status: "DRAFT", summary: "", guidance: "" });
+    return { encounterId: id, encounters: structuredClone(store.encounters) };
   },
 
   async saveSummary({ encounterId, visitDate, summary, guidance, approve = false }) {
@@ -357,7 +384,13 @@ export const doctorCareApi = {
     await delay(350);
 
     const hasEmpty = items.some((it) => !String(it.content || "").trim());
-    if (hasEmpty) {
+    if (publish && !String(name || "").trim()) {
+      throw createApiError(400, "VALIDATION_ERROR", "Vui lòng nhập tên kế hoạch.", { title: "Vui lòng nhập tên kế hoạch." });
+    }
+    if (publish && items.length === 0) {
+      throw createApiError(400, "VALIDATION_ERROR", "Kế hoạch cần ít nhất 1 hạng mục chăm sóc.", { items: "Kế hoạch cần ít nhất 1 hạng mục chăm sóc." });
+    }
+    if (publish && hasEmpty) {
       throw createApiError(400, "EMPTY_CARE_ITEM", "Không được để trống hạng mục.");
     }
 

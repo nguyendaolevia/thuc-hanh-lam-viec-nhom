@@ -1,5 +1,6 @@
 // UI-11 · Tiếp nhận và phản hồi yêu cầu hỗ trợ (nhân viên y tế, bác sĩ). Thiết kế: Figma "UI-11 · Tiếp nhận yêu cầu hỗ trợ".
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../App";
 import {
   formatDate,
@@ -19,6 +20,7 @@ import "./support.css";
 
 const PAGE_SIZE = 5;
 const MAX_TEXT = 2000;
+const MAX_REASON = 255;
 
 const STATUS_FILTERS = [
   ["OPEN", "Chưa hoàn tất"],
@@ -53,12 +55,14 @@ function historyOf(req) {
 
 export function Ui11Page() {
   const { currentUser } = useAuth();
+  const [searchParams] = useSearchParams();
+  const queryRequestId = searchParams.get("requestId") || "";
   const isStaff = currentUser?.role === "STAFF";
 
   const [filters, setFilters] = useState({ type: "ALL", status: "OPEN", assigneeId: "ALL" });
   const [page, setPage] = useState(1);
   const [list, setList] = useState({ status: "loading", items: [], total: 0, counts: null, error: "" });
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(() => queryRequestId);
   const [detail, setDetail] = useState({ status: "idle", data: null, error: "" });
   const [assignees, setAssignees] = useState([]);
 
@@ -76,14 +80,15 @@ export function Ui11Page() {
       const items = res?.items || [];
       setList({ status: items.length ? "ready" : "empty", items, total: res?.total || 0, counts: res?.counts || null, error: "" });
       setSelectedId((cur) => {
-        // Sau thao tác (hoàn tất, chuyển đi) vẫn giữ chi tiết yêu cầu vừa xử lý dù nó rời bộ lọc.
+        // Sau thao tác (hoàn tất, chuyển đi) hoặc mở từ liên kết thông báo ?requestId= vẫn giữ đúng yêu cầu.
         if (keepId) return keepId;
+        if (queryRequestId && cur === queryRequestId) return queryRequestId;
         return items.some((r) => r.id === cur) ? cur : items[0]?.id || "";
       });
     } catch (err) {
       setList({ status: "error", items: [], total: 0, counts: null, error: err?.message || "Không tải được danh sách yêu cầu." });
     }
-  }, [filters, page]);
+  }, [filters, page, queryRequestId]);
 
   const loadDetail = useCallback(async (id) => {
     if (!id) {
@@ -99,6 +104,9 @@ export function Ui11Page() {
     }
   }, []);
 
+  useEffect(() => {
+    if (queryRequestId) setSelectedId(queryRequestId);
+  }, [queryRequestId]);
   useEffect(() => { loadList(); }, [loadList]);
   useEffect(() => {
     loadDetail(selectedId);
@@ -118,12 +126,15 @@ export function Ui11Page() {
 
   const req = detail.data;
   const resolved = req?.status === "RESOLVED";
-  const canComplete = Boolean(req && !resolved && req.assigneeId && req.hasReply);
+  const heldByDoctor = Boolean(isStaff && req?.assigneeId && req?.assigneeRole && req.assigneeRole !== "STAFF");
+  const canClaim = Boolean(isStaff && req && !resolved && !req.assigneeId);
+  const canComplete = Boolean(req && !resolved && req.assigneeId && req.hasReply && !heldByDoctor);
   const totalPages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
   const from = list.total ? (page - 1) * PAGE_SIZE + 1 : 0;
   const to = Math.min(page * PAGE_SIZE, list.total);
 
   async function run(kind, action, okText) {
+    if (busy) return false;
     setBusy(kind);
     setFlash(null);
     try {
@@ -179,7 +190,7 @@ export function Ui11Page() {
     <div className="apt-page">
       <div className="apt-head">
         <div>
-          <h1>Tiếp nhận yêu cầu hỗ trợ</h1>
+          <h1>{isStaff ? "Tiếp nhận yêu cầu hỗ trợ" : "Yêu cầu chuyên môn được chuyển"}</h1>
           <p>
             {isStaff
               ? "Nhận xử lý hoặc chuyển bác sĩ phụ trách nội dung chuyên môn. Lịch sử nhận, chuyển và phản hồi được lưu đầy đủ."
@@ -337,7 +348,19 @@ export function Ui11Page() {
 
                   {/* (3) Người phụ trách */}
                   <div className="sup-section">
-                    <h3 className="sup-section__title">Người phụ trách</h3>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                      <h3 className="sup-section__title" style={{ margin: 0 }}>Người phụ trách</h3>
+                      {canClaim && (
+                        <button
+                          type="button"
+                          className="apt-btn apt-btn--primary apt-btn--sm"
+                          disabled={Boolean(busy)}
+                          onClick={() => run("claim", () => supportApi.claim(req.id), `Bạn đã nhận xử lý yêu cầu #${req.code}.`)}
+                        >
+                          <Icon name="check" size={15} /> {busy === "claim" ? "Đang nhận…" : "Nhận xử lý"}
+                        </button>
+                      )}
+                    </div>
                     <div className={`sup-assignee ${req.assigneeId ? "" : "sup-assignee--none"}`}>
                       <Icon name="shield" size={16} />
                       {req.assigneeId ? `${req.assigneeName} · ${ROLE_LABEL[req.assigneeRole] || ""}` : "Chưa có người phụ trách"}
@@ -360,10 +383,13 @@ export function Ui11Page() {
                           {errors.toUserId && <p className="apt-error">{errors.toUserId}</p>}
                         </div>
                         <div className="apt-field">
-                          <label htmlFor="to-reason">Lý do chuyển</label>
-                          <input id="to-reason" className="apt-input" value={reason} maxLength={500}
+                          <span style={{ display: "flex" }}>
+                            <label htmlFor="to-reason">Lý do chuyển</label>
+                            <span className="apt-counter" aria-live="polite">{reason.length}/{MAX_REASON}</span>
+                          </span>
+                          <input id="to-reason" className="apt-input" value={reason} maxLength={MAX_REASON}
                             aria-invalid={Boolean(errors.reason)}
-                            onChange={(e) => { setReason(e.target.value); setErrors({ ...errors, reason: undefined }); }} />
+                            onChange={(e) => { setReason(e.target.value.slice(0, MAX_REASON)); setErrors({ ...errors, reason: undefined }); }} />
                           {errors.reason && <p className="apt-error">{errors.reason}</p>}
                         </div>
                       </>
@@ -373,19 +399,31 @@ export function Ui11Page() {
                   {/* (4) Phản hồi */}
                   {!resolved && (
                     <div className="sup-section">
-                      <label className="sup-section__title" htmlFor="reply-text">Phản hồi cho bệnh nhân</label>
-                      <textarea id="reply-text" className="apt-textarea" value={replyText} maxLength={MAX_TEXT}
-                        aria-invalid={Boolean(errors.content)}
-                        onChange={(e) => { setReplyText(e.target.value); setErrors({ ...errors, content: undefined }); }} />
-                      {errors.content && <p className="apt-error">{errors.content}</p>}
-                      <div className="apt-actions" style={{ justifyContent: "flex-end" }}>
-                        <button type="button" className="apt-btn apt-btn--secondary" disabled={Boolean(busy)} onClick={() => doReply("info")}>
-                          {busy === "info" ? "Đang gửi…" : "Yêu cầu bổ sung"}
-                        </button>
-                        <button type="button" className="apt-btn apt-btn--primary" disabled={Boolean(busy)} onClick={() => doReply("reply")}>
-                          <Icon name="send" /> {busy === "reply" ? "Đang gửi…" : "Gửi phản hồi"}
-                        </button>
-                      </div>
+                      <span style={{ display: "flex", alignItems: "center" }}>
+                        <label className="sup-section__title" htmlFor="reply-text" style={{ margin: 0 }}>Phản hồi cho bệnh nhân</label>
+                        <span className="apt-counter" aria-live="polite">{replyText.length}/{MAX_TEXT}</span>
+                      </span>
+                      {heldByDoctor ? (
+                        <div className="apt-box apt-box--info" role="note">
+                          <Icon name="lock" size={16} />
+                          <span>Yêu cầu đang do bác sĩ phụ trách. Nhân viên không thể phản hồi hoặc hoàn tất khi bác sĩ đang xử lý.</span>
+                        </div>
+                      ) : (
+                        <>
+                          <textarea id="reply-text" className="apt-textarea" value={replyText} maxLength={MAX_TEXT}
+                            aria-invalid={Boolean(errors.content)}
+                            onChange={(e) => { setReplyText(e.target.value.slice(0, MAX_TEXT)); setErrors({ ...errors, content: undefined }); }} />
+                          {errors.content && <p className="apt-error">{errors.content}</p>}
+                          <div className="apt-actions" style={{ justifyContent: "flex-end" }}>
+                            <button type="button" className="apt-btn apt-btn--secondary" disabled={Boolean(busy)} onClick={() => doReply("info")}>
+                              {busy === "info" ? "Đang gửi…" : "Yêu cầu bổ sung"}
+                            </button>
+                            <button type="button" className="apt-btn apt-btn--primary" disabled={Boolean(busy)} onClick={() => doReply("reply")}>
+                              <Icon name="send" /> {busy === "reply" ? "Đang gửi…" : "Gửi phản hồi"}
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -395,11 +433,13 @@ export function Ui11Page() {
                       <span>
                         {resolved
                           ? `Đã hoàn tất lúc ${formatShort(req.resolvedAt)}. Yêu cầu đã xử lý chỉ xem được nội dung và lịch sử.`
-                          : "Chỉ hoàn tất khi đã có người nhận và phản hồi xử lý. Yêu cầu đã hoàn tất chỉ xem lịch sử."}
+                          : heldByDoctor
+                            ? "Chỉ bác sĩ phụ trách (hoặc nhân viên sau khi chuyển lại về nhân viên) mới có thể hoàn tất yêu cầu này."
+                            : "Chỉ hoàn tất khi đã có người nhận và phản hồi xử lý. Yêu cầu đã hoàn tất chỉ xem lịch sử."}
                       </span>
                       {!resolved && (
                         <button type="button" className="apt-btn apt-btn--secondary" disabled={!canComplete || Boolean(busy)}
-                          title={canComplete ? "" : !req.assigneeId ? "Chưa có người phụ trách" : "Cần gửi phản hồi trước"}
+                          title={canComplete ? "" : heldByDoctor ? "Yêu cầu đang giao bác sĩ" : !req.assigneeId ? "Chưa có người phụ trách" : "Cần gửi phản hồi trước"}
                           onClick={() => run("complete", () => supportApi.complete(req.id), `Đã hoàn tất #${req.code}.`)}>
                           <Icon name="check" /> {busy === "complete" ? "Đang lưu…" : "Hoàn tất"}
                         </button>

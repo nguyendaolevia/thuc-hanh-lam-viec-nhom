@@ -1,5 +1,6 @@
-﻿import "./components.css";
+import "./components.css";
 
+/** Ô nhập có nhãn, gợi ý và lỗi. Thuộc tính khác (disabled, maxLength, min, max, autoComplete...) truyền thẳng vào input. */
 export function Input({
   id,
   name,
@@ -11,6 +12,7 @@ export function Input({
   error = "",
   required = false,
   onChange,
+  ...rest
 }) {
   const inputId = id || name;
   const errorId = `${inputId}-error`;
@@ -25,6 +27,7 @@ export function Input({
         </label>
       )}
       <input
+        {...rest}
         id={inputId}
         name={name || inputId}
         type={type}

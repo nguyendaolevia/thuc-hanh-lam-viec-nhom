@@ -476,7 +476,7 @@ export const Ui03Page = () => {
               <StateBlock
                 status="empty"
                 emptyTitle="Chưa có lần khám đã duyệt"
-                emptyMessage="Các bản tóm tắt sau khám đã được bác sĩ duyệt sẽ hiển thị tại đây."
+                emptyDescription="Các bản tóm tắt sau khám đã được bác sĩ duyệt sẽ hiển thị tại đây."
               />
             ) : (
               <div style={{ overflowX: "auto" }}>
@@ -566,7 +566,7 @@ export const Ui03Page = () => {
               <StateBlock
                 status="empty"
                 emptyTitle="Chưa chọn lần khám"
-                emptyMessage="Chọn một lần khám ở bảng trên để xem chi tiết tóm tắt."
+                emptyDescription="Chọn một lần khám ở bảng trên để xem chi tiết tóm tắt."
               />
             ) : (
               <>
@@ -583,8 +583,8 @@ export const Ui03Page = () => {
                     style={{
                       padding: "3px 10px",
                       borderRadius: "999px",
-                      background: "var(--accent-soft, #e3f2ef)",
-                      color: "var(--accent, #0f766e)",
+                      background: "var(--info-soft, #e0f2fe)",
+                      color: "var(--info, #0369a1)",
                       fontSize: "12px",
                       fontWeight: 600,
                       flexShrink: 0,
@@ -650,7 +650,7 @@ export const Ui03Page = () => {
                 </div>
 
                 <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>
-                  ⓘ Nội dung chuyên môn chỉ bác sĩ được sửa. Bản lỗi chưa hỗ trợ tải tệp đính kèm.
+                  Nội dung chuyên môn chỉ bác sĩ được sửa. Bản cũ được lưu đầy đủ theo từng phiên bản; hệ thống chưa hỗ trợ tải tệp đính kèm.
                 </div>
               </>
             )}

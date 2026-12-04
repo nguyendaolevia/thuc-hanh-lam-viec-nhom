@@ -100,7 +100,7 @@ async function loadRealRecord() {
         id: visit.visitId,
         visitDateLabel: viDate(visit.visitDate),
         doctorName: visit.doctorName || "",
-        department: String(me?.departmentName || "").replace(/^Khoa\s+/, ""),
+        department: String(visit.departmentName || me?.departmentName || "").replace(/^Khoa\s+/, ""),
         statusLabel: "Đã duyệt",
         versionLabel: `Phiên bản ${no}`,
         summary: version.summary || "",

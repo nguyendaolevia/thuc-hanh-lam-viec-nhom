@@ -3,6 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { doctorCareApi } from "../api";
 import { useAuth } from "../App";
 import { StateBlock } from "../components/StateBlock";
+import { viDate } from "../api/viFormat";
+import { Icon } from "./aptIcons";
+import "./doctor-care.css";
 
 const TIME_SLOTS = ["Buổi sáng", "Buổi chiều", "Cả ngày"];
 
@@ -13,6 +16,7 @@ export function Ui08Page() {
   const patientRef = searchParams.get("patientId") || "";
   const [summaryError, setSummaryError] = useState("");
   const [nameError, setNameError] = useState("");
+  const [dateError, setDateError] = useState("");
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
@@ -20,7 +24,7 @@ export function Ui08Page() {
 
   const [selectedEncounterId, setSelectedEncounterId] = useState("");
 
-  const [visitDate, setVisitDate] = useState("2026-10-28");
+  const [visitDate, setVisitDate] = useState("");
   const [summaryText, setSummaryText] = useState("");
   const [guidanceText, setGuidanceText] = useState("");
   const [summaryStatus, setSummaryStatus] = useState("DRAFT");
@@ -29,8 +33,8 @@ export function Ui08Page() {
   const [planName, setPlanName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [linkedVisitLabel, setLinkedVisitLabel] = useState("");
-  const [nextVersion, setNextVersion] = useState(3);
+  const [creatingVisit, setCreatingVisit] = useState(false);
+  const [nextVersion, setNextVersion] = useState(1);
   const [items, setItems] = useState([]);
   const [itemErrors, setItemErrors] = useState({});
   const [planError, setPlanError] = useState("");
@@ -42,7 +46,7 @@ export function Ui08Page() {
   const applyEncounterToForm = useCallback((enc) => {
     if (!enc) return;
     setSelectedEncounterId(enc.id);
-    setVisitDate(enc.visitDate || "2026-10-28");
+    setVisitDate(enc.visitDate || "");
     setSummaryText(enc.summary || "");
     setGuidanceText(enc.guidance || "");
     setSummaryStatus(enc.status || "DRAFT");
@@ -52,17 +56,23 @@ export function Ui08Page() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const data = await doctorCareApi.getWorkspace(patientRef || "BN-2048");
+      // Không có ?patientId thì mở bệnh nhân đầu tiên được giao cho bác sĩ.
+      const data = await doctorCareApi.getWorkspace(patientRef);
       setWorkspace(data);
       const firstEnc = data.encounters?.[0];
       if (firstEnc) {
         applyEncounterToForm(firstEnc);
+      } else {
+        setSelectedEncounterId("");
+        setVisitDate("");
+        setSummaryText("");
+        setGuidanceText("");
+        setSummaryStatus("DRAFT");
       }
       setPlanName(data.planDraft?.name || "");
       setStartDate(data.planDraft?.startDate || "");
       setEndDate(data.planDraft?.endDate || "");
-      setLinkedVisitLabel(data.planDraft?.linkedVisitLabel || "");
-      setNextVersion(data.planDraft?.nextVersion || 3);
+      setNextVersion(data.planDraft?.nextVersion || 1);
       setItems(Array.isArray(data.planDraft?.items) ? data.planDraft.items : []);
       setPlanVersions(Array.isArray(data.planVersions) ? data.planVersions : []);
       setPatientLogs(Array.isArray(data.patientLogs) ? data.patientLogs : []);
@@ -77,10 +87,29 @@ export function Ui08Page() {
     loadWorkspace();
   }, [loadWorkspace]);
 
+  async function handleCreateEncounter() {
+    if (creatingVisit) return;
+    setCreatingVisit(true);
+    setErrorMsg("");
+    setBannerMsg("");
+    setSummaryError("");
+    try {
+      const res = await doctorCareApi.createEncounter();
+      setWorkspace((prev) => (prev ? { ...prev, encounters: res.encounters } : prev));
+      applyEncounterToForm(res.encounters.find((e) => e.id === res.encounterId) || res.encounters[0]);
+      setBannerMsg("Đã tạo lần khám hôm nay. Nhập tóm tắt rồi lưu nháp hoặc duyệt.");
+    } catch (err) {
+      setErrorMsg(err?.message || "Không tạo được lần khám mới.");
+    } finally {
+      setCreatingVisit(false);
+    }
+  }
+
   function handleSelectEncounter(id) {
     const found = workspace?.encounters?.find((e) => e.id === id);
     if (found) {
       applyEncounterToForm(found);
+      setSummaryError("");
       setBannerMsg("");
     }
   }
@@ -108,7 +137,11 @@ export function Ui08Page() {
       if (res.planVersions) setPlanVersions(res.planVersions);
       setBannerMsg(res.message);
     } catch (err) {
-      setErrorMsg(err?.message || "Không thể lưu tóm tắt lần khám.");
+      if (err?.fieldErrors?.summary) {
+        setSummaryError(err.fieldErrors.summary);
+      } else {
+        setErrorMsg(err?.message || "Không thể lưu tóm tắt lần khám.");
+      }
     } finally {
       setSummaryAction("");
     }
@@ -119,6 +152,7 @@ export function Ui08Page() {
       ...prev,
       { id: `item-${Date.now()}-${prev.length + 1}`, content: "", timeOfDay: "Cả ngày" },
     ]);
+    setPlanError("");
   }
 
   function handleItemChange(id, field, value) {
@@ -140,41 +174,62 @@ export function Ui08Page() {
       delete next[id];
       return next;
     });
+    setPlanError("");
   }
 
   async function handleSavePlan(publish) {
     if (planAction) return;
     setPlanError("");
     setNameError("");
+    setDateError("");
+    setItemErrors({});
     setBannerMsg("");
+
+    // Kiểm tra ngày kết thúc ở cả lưu nháp lẫn ban hành (TC-3.3-02).
+    let hasError = false;
+    const summaryMessages = [];
+
+    if (endDate && startDate && endDate < startDate) {
+      const msg = "Ngày kết thúc không được trước ngày bắt đầu.";
+      setDateError(msg);
+      summaryMessages.push(msg);
+      hasError = true;
+    }
 
     if (publish) {
       if (!String(planName || "").trim()) {
-        setNameError("Vui lòng nhập Tên kế hoạch.");
-        return;
-      }
-      if (items.length === 0) {
-        setPlanError("Kế hoạch cần ít nhất 1 hạng mục chăm sóc.");
-        return;
+        const msg = "Vui lòng nhập tên kế hoạch.";
+        setNameError(msg);
+        summaryMessages.push(msg);
+        hasError = true;
       }
       if (!startDate) {
-        setPlanError("Vui lòng chọn Ngày bắt đầu.");
-        return;
+        summaryMessages.push("Vui lòng chọn ngày bắt đầu.");
+        hasError = true;
       }
-      const nextErrs = {};
-      for (const it of items) {
-        if (!String(it.content || "").trim()) {
-          nextErrs[it.id] = "Không được để trống hạng mục.";
+      if (items.length === 0) {
+        summaryMessages.push("Kế hoạch cần ít nhất 1 hạng mục chăm sóc.");
+        hasError = true;
+      } else {
+        const nextErrs = {};
+        for (const it of items) {
+          if (!String(it.content || "").trim()) {
+            nextErrs[it.id] = "Không được để trống hạng mục.";
+          }
+        }
+        if (Object.keys(nextErrs).length > 0) {
+          setItemErrors(nextErrs);
+          summaryMessages.push("Vui lòng nhập nội dung cho tất cả hạng mục chăm sóc.");
+          hasError = true;
         }
       }
-      if (Object.keys(nextErrs).length > 0) {
-        setItemErrors(nextErrs);
-        return;
+    }
+
+    if (hasError) {
+      if (summaryMessages.length > 0) {
+        setPlanError(summaryMessages.join(" "));
       }
-      if (endDate && startDate && endDate < startDate) {
-        setPlanError("Ngày kết thúc không được trước ngày bắt đầu.");
-        return;
-      }
+      return;
     }
 
     setPlanAction(publish ? "publish" : "draft");
@@ -189,6 +244,9 @@ export function Ui08Page() {
       });
       setPlanVersions(res.planVersions);
       setNextVersion(res.planDraft.nextVersion);
+      setPlanName(res.planDraft.name);
+      setStartDate(res.planDraft.startDate);
+      setEndDate(res.planDraft.endDate);
       setItems(res.planDraft.items);
       if (res.patientLogs) setPatientLogs(res.patientLogs);
       setItemErrors({});
@@ -202,6 +260,13 @@ export function Ui08Page() {
           }
         }
         setItemErrors(nextErrs);
+        setPlanError(err.message || "Không được để trống hạng mục.");
+      } else if (err?.fieldErrors && Object.keys(err.fieldErrors).length) {
+        const fe = err.fieldErrors;
+        if (fe.title) setNameError(fe.title);
+        if (fe.endDate) setDateError(fe.endDate);
+        const rest = [fe.title, fe.items, fe.endDate, fe.startDate, fe.visitId].filter(Boolean);
+        setPlanError(rest.length ? rest.join(" ") : err?.message || "Không thể xử lý kế hoạch chăm sóc.");
       } else {
         setPlanError(err?.message || "Không thể xử lý kế hoạch chăm sóc.");
       }
@@ -228,24 +293,8 @@ export function Ui08Page() {
           status="error"
           errorTitle="Không thể tải hồ sơ chuyên môn"
           errorMessage={errorMsg}
+          onRetry={loadWorkspace}
         />
-        <div>
-          <button
-            type="button"
-            onClick={loadWorkspace}
-            style={{
-              padding: "9px 16px",
-              borderRadius: "var(--radius-btn, 10px)",
-              border: "1px solid var(--line-strong, #c2d4ce)",
-              background: "#ffffff",
-              color: "var(--ink, #1a2e2b)",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Thử lại
-          </button>
-        </div>
       </div>
     );
   }
@@ -263,47 +312,20 @@ export function Ui08Page() {
     .join("")
     .toUpperCase();
 
-  const isBusy = Boolean(summaryAction || planAction);
+  const isBusy = Boolean(summaryAction || planAction || creatingVisit);
+  const selectedEncounter = (workspace?.encounters || []).find((e) => e.id === selectedEncounterId);
+  const linkedVisitLabel = selectedEncounter ? viDate(selectedEncounter.visitDate) : "Chưa có lần khám";
+  const hasEncounter = Boolean(selectedEncounter);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "18px",
-        maxWidth: "100%",
-        boxSizing: "border-box",
-      }}
-    >
-      <div>
-        <h1
-          style={{
-            margin: "0 0 4px",
-            fontSize: "26px",
-            fontWeight: 700,
-            color: "var(--ink, #1a2e2b)",
-            lineHeight: 1.25,
-          }}
-        >
-          Hồ sơ chuyên môn và lập kế hoạch
-        </h1>
-        <p style={{ margin: 0, fontSize: "13.5px", color: "var(--muted, #4a5e5b)" }}>
-          Duyệt tóm tắt sau khám và ban hành kế hoạch chăm sóc cho bệnh nhân được giao.
-        </p>
+    <div className="dc-page">
+      <div className="dc-head">
+        <h1>Hồ sơ chuyên môn và lập kế hoạch</h1>
+        <p>Duyệt tóm tắt sau khám và ban hành kế hoạch chăm sóc cho bệnh nhân được giao.</p>
       </div>
 
       {bannerMsg && (
-        <div
-          style={{
-            padding: "12px 16px",
-            borderRadius: "10px",
-            background: "var(--accent-soft, #e3f2ef)",
-            border: "1px solid var(--line, #dce4e2)",
-            color: "var(--accent, #0f766e)",
-            fontSize: "13.5px",
-            fontWeight: 600,
-          }}
-        >
+        <div className="dc-banner" role="status">
           {bannerMsg}
         </div>
       )}
@@ -316,182 +338,100 @@ export function Ui08Page() {
         />
       )}
 
-      <section
-        style={{
-          background: "#ffffff",
-          border: "1px solid var(--line, #dce4e2)",
-          borderRadius: "var(--radius, 14px)",
-          padding: "16px 20px",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "14px",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
-          <div
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "50%",
-              background: "var(--accent-soft, #e3f2ef)",
-              color: "var(--accent, #0f766e)",
-              fontWeight: 700,
-              fontSize: "14px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            {initials}
-          </div>
+      <section aria-label="Bệnh nhân đang thao tác" className="dc-context">
+        <div className="dc-patient">
+          <div className="dc-avatar">{initials}</div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
+            <div className="dc-patient__name">
               {patient?.code} · {patient?.fullName} · {patient?.birthYear}
             </div>
-            <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
+            <div className="dc-patient__meta">
               {patient?.department} · SĐT {patient?.phone} · Chỉ đọc
             </div>
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: "200px" }}>
-          <label
-            htmlFor="ui08-encounter-select"
-            style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted, #4a5e5b)" }}
-          >
-            Lần khám
-          </label>
-          <select
-            id="ui08-encounter-select"
-            value={selectedEncounterId}
-            disabled={isBusy}
-            onChange={(e) => handleSelectEncounter(e.target.value)}
-            style={{
-              height: "38px",
-              padding: "0 12px",
-              borderRadius: "8px",
-              border: "1px solid var(--line-strong, #c2d4ce)",
-              background: "#ffffff",
-              color: "var(--ink, #1a2e2b)",
-              fontSize: "13.5px",
-              fontWeight: 500,
-            }}
-          >
-            {(workspace?.encounters || []).map((enc) => (
-              <option key={enc.id} value={enc.id}>
-                {enc.label}
-              </option>
-            ))}
-          </select>
+        <div className="dc-encounter">
+          <label htmlFor="ui08-encounter-select">Lần khám</label>
+          <div className="dc-encounter__row">
+            <select
+              id="ui08-encounter-select"
+              className="dc-select"
+              style={{ width: "auto", minWidth: "185px" }}
+              value={selectedEncounterId}
+              disabled={isBusy || !hasEncounter}
+              onChange={(e) => handleSelectEncounter(e.target.value)}
+            >
+              {!hasEncounter && <option value="">Chưa có lần khám</option>}
+              {(workspace?.encounters || []).map((enc) => (
+                <option key={enc.id} value={enc.id}>
+                  {enc.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="dc-btn dc-btn--accent-outline"
+              onClick={handleCreateEncounter}
+              disabled={isBusy}
+            >
+              <Icon name="plus" size={16} />
+              {creatingVisit ? "Đang tạo..." : "Lần khám mới"}
+            </button>
+          </div>
         </div>
       </section>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
-          gap: "18px",
-          alignItems: "start",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: "18px", minWidth: 0 }}>
-          <section
-            style={{
-              background: "#ffffff",
-              border: "1px solid var(--line, #dce4e2)",
-              borderRadius: "var(--radius, 14px)",
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "14px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
+      <div className="dc-grid">
+        <div className="dc-main">
+          <section className="dc-card">
+            <div className="dc-card__head">
               <div>
-                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
-                  Tóm tắt lần khám
-                </h2>
-                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
+                <h2>Tóm tắt lần khám</h2>
+                <div className="dc-card__sub">
                   {summaryStatus === "APPROVED"
                     ? "Bản tóm tắt đã duyệt và hiển thị cho bệnh nhân."
                     : "Bản nháp chưa hiển thị cho bệnh nhân."}
                 </div>
               </div>
-              <span
-                style={{
-                  padding: "3px 10px",
-                  borderRadius: "999px",
-                  background: summaryStatus === "APPROVED" ? "#dcfce7" : "var(--warn-soft, #fef3c7)",
-                  color: summaryStatus === "APPROVED" ? "#15803d" : "var(--warn, #b45309)",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  flexShrink: 0,
-                }}
-              >
+              <span className={`dc-pill ${summaryStatus === "APPROVED" ? "dc-pill--success" : "dc-pill--warn"}`}>
                 • {summaryStatus === "APPROVED" ? "Đã duyệt" : "Bản nháp"}
               </span>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-                gap: "12px",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-visit-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                  Ngày khám
-                </label>
+            <div className="dc-row-2">
+              <div className="dc-field">
+                <label htmlFor="ui08-visit-date">Ngày khám</label>
                 <input
                   id="ui08-visit-date"
                   type="date"
+                  className="dc-input"
                   value={visitDate}
-                  disabled={isBusy}
-                  onChange={(e) => setVisitDate(e.target.value)}
-                  style={{
-                    height: "40px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line-strong, #c2d4ce)",
-                    background: "#ffffff",
-                    color: "var(--ink, #1a2e2b)",
-                    fontSize: "13.5px",
-                  }}
+                  readOnly
+                  aria-readonly="true"
                 />
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                  Bác sĩ 🔒
+              <div className="dc-field">
+                <label htmlFor="ui08-doctor">
+                  Bác sĩ <Icon name="lock" size={13} />
                 </label>
                 <input
+                  id="ui08-doctor"
                   type="text"
+                  className="dc-input"
                   readOnly
                   value={doctorDisplay}
-                  style={{
-                    height: "40px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line, #dce4e2)",
-                    background: "var(--bg, #f4f7f6)",
-                    color: "var(--muted, #4a5e5b)",
-                    fontSize: "13.5px",
-                  }}
                 />
               </div>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-summary" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                Tóm tắt
-              </label>
+            <div className="dc-field">
+              <label htmlFor="ui08-summary">Tóm tắt</label>
               <textarea
                 id="ui08-summary"
                 rows={3}
+                className={`dc-textarea ${summaryError ? "dc-textarea--error" : ""}`}
                 value={summaryText}
                 disabled={isBusy}
                 aria-invalid={Boolean(summaryError)}
@@ -500,133 +440,66 @@ export function Ui08Page() {
                   setSummaryText(e.target.value);
                   setSummaryError("");
                 }}
-                style={{
-                  width: "100%",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  border: summaryError ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
-                  background: "#ffffff",
-                  color: "var(--ink, #1a2e2b)",
-                  fontSize: "13.5px",
-                  lineHeight: 1.45,
-                  resize: "vertical",
-                }}
-              />
+              />
               {summaryError && (
-                <span id="ui08-summary-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                <span id="ui08-summary-error" role="alert" className="dc-error ui-field__error">
                   {summaryError}
                 </span>
               )}
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-guidance" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                Hướng dẫn và đề xuất tái khám
-              </label>
+            <div className="dc-field">
+              <label htmlFor="ui08-guidance">Hướng dẫn và đề xuất tái khám</label>
               <textarea
                 id="ui08-guidance"
                 rows={2}
+                className="dc-textarea"
                 value={guidanceText}
                 disabled={isBusy}
                 onChange={(e) => setGuidanceText(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "10px 12px",
-                  borderRadius: "8px",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
-                  background: "#ffffff",
-                  color: "var(--ink, #1a2e2b)",
-                  fontSize: "13.5px",
-                  lineHeight: 1.45,
-                  resize: "vertical",
-                }}
               />
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "10px" }}>
+            <div className="dc-actions">
               <button
                 type="button"
+                className="dc-btn dc-btn--secondary"
                 disabled={isBusy}
                 onClick={() => handleSaveSummary(false)}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: "var(--radius-btn, 10px)",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
-                  background: "#ffffff",
-                  color: "var(--ink, #1a2e2b)",
-                  fontSize: "13.5px",
-                  fontWeight: 600,
-                  cursor: isBusy ? "not-allowed" : "pointer",
-                  opacity: isBusy ? 0.65 : 1,
-                }}
               >
                 {summaryAction === "draft" ? "Đang lưu..." : "Lưu nháp"}
               </button>
 
               <button
                 type="button"
+                className="dc-btn dc-btn--primary"
                 disabled={isBusy}
                 onClick={() => handleSaveSummary(true)}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: "var(--radius-btn, 10px)",
-                  border: "none",
-                  background: "var(--accent, #0f766e)",
-                  color: "var(--accent-ink, #ffffff)",
-                  fontSize: "13.5px",
-                  fontWeight: 600,
-                  cursor: isBusy ? "not-allowed" : "pointer",
-                  opacity: isBusy ? 0.65 : 1,
-                }}
               >
-                {summaryAction === "approve" ? "Đang duyệt..." : "✓ Duyệt tóm tắt"}
+                <Icon name="check" size={16} />
+                {summaryAction === "approve" ? "Đang duyệt..." : "Duyệt tóm tắt"}
               </button>
             </div>
           </section>
 
-          <section
-            style={{
-              background: "#ffffff",
-              border: "1px solid var(--line, #dce4e2)",
-              borderRadius: "var(--radius, 14px)",
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "14px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
+          <section className="dc-card">
+            <div className="dc-card__head">
               <div>
-                <h2 style={{ margin: "0 0 2px", fontSize: "18px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
-                  Kế hoạch chăm sóc
-                </h2>
-                <div style={{ fontSize: "12.5px", color: "var(--muted, #4a5e5b)" }}>
-                  Sửa kế hoạch đã ban hành sẽ tạo phiên bản mới.
-                </div>
+                <h2>Kế hoạch chăm sóc</h2>
+                <div className="dc-card__sub">Sửa kế hoạch đã ban hành sẽ tạo phiên bản mới.</div>
               </div>
-              <span
-                style={{
-                  padding: "3px 10px",
-                  borderRadius: "999px",
-                  background: "var(--bg, #f4f7f6)",
-                  border: "1px solid var(--line, #dce4e2)",
-                  color: "var(--muted, #4a5e5b)",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  flexShrink: 0,
-                }}
-              >
+              <span className="dc-pill dc-pill--neutral">
                 • Phiên bản {nextVersion} · Nháp
               </span>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-              <label htmlFor="ui08-plan-name" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                Tên kế hoạch
-              </label>
+            <div className="dc-field">
+              <label htmlFor="ui08-plan-name">Tên kế hoạch</label>
               <input
                 id="ui08-plan-name"
                 type="text"
+                maxLength={200}
+                className={`dc-input ${nameError ? "dc-input--error" : ""}`}
                 value={planName}
                 disabled={isBusy}
                 aria-invalid={Boolean(nameError)}
@@ -634,181 +507,118 @@ export function Ui08Page() {
                 onChange={(e) => {
                   setPlanName(e.target.value);
                   setNameError("");
+                  setPlanError("");
                 }}
-                style={{
-                  height: "40px",
-                  padding: "0 12px",
-                  borderRadius: "8px",
-                  border: nameError ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
-                  background: "#ffffff",
-                  color: "var(--ink, #1a2e2b)",
-                  fontSize: "13.5px",
-                }}
-              />
+              />
               {nameError && (
-                <span id="ui08-plan-name-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                <span id="ui08-plan-name-error" role="alert" className="dc-error ui-field__error">
                   {nameError}
                 </span>
               )}
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-                gap: "12px",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-start-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                  Ngày bắt đầu
-                </label>
+            <div className="dc-row-3">
+              <div className="dc-field">
+                <label htmlFor="ui08-start-date">Ngày bắt đầu</label>
                 <input
                   id="ui08-start-date"
                   type="date"
+                  className="dc-input"
                   value={startDate}
                   disabled={isBusy}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  style={{
-                    height: "40px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line-strong, #c2d4ce)",
-                    background: "#ffffff",
-                    color: "var(--ink, #1a2e2b)",
-                    fontSize: "13.5px",
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setDateError("");
+                    setPlanError("");
                   }}
                 />
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label htmlFor="ui08-end-date" style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                  Ngày kết thúc
-                </label>
+              <div className="dc-field">
+                <label htmlFor="ui08-end-date">Ngày kết thúc</label>
                 <input
                   id="ui08-end-date"
                   type="date"
+                  className={`dc-input ${dateError ? "dc-input--error" : ""}`}
                   value={endDate}
                   disabled={isBusy}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  style={{
-                    height: "40px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line-strong, #c2d4ce)",
-                    background: "#ffffff",
-                    color: "var(--ink, #1a2e2b)",
-                    fontSize: "13.5px",
+                  aria-invalid={Boolean(dateError)}
+                  aria-describedby={dateError ? "ui08-end-date-error" : undefined}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setDateError("");
+                    setPlanError("");
                   }}
                 />
+                {dateError && (
+                  <span id="ui08-end-date-error" role="alert" className="dc-error ui-field__error">
+                    {dateError}
+                  </span>
+                )}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <label style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                  Lần khám liên quan 🔒
+              <div className="dc-field">
+                <label htmlFor="ui08-linked-visit">
+                  Lần khám liên quan <Icon name="lock" size={13} />
                 </label>
                 <input
+                  id="ui08-linked-visit"
                   type="text"
+                  className="dc-input"
                   readOnly
                   value={linkedVisitLabel}
-                  style={{
-                    height: "40px",
-                    padding: "0 12px",
-                    borderRadius: "8px",
-                    border: "1px solid var(--line, #dce4e2)",
-                    background: "var(--bg, #f4f7f6)",
-                    color: "var(--muted, #4a5e5b)",
-                    fontSize: "13.5px",
-                  }}
                 />
               </div>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "4px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
+                <span style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink)" }}>
                   Hạng mục chăm sóc
                 </span>
                 <button
                   type="button"
+                  className="dc-btn dc-btn--link"
                   disabled={isBusy}
                   onClick={handleAddItem}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    padding: 0,
-                    color: "var(--accent, #0f766e)",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    cursor: isBusy ? "not-allowed" : "pointer",
-                  }}
                 >
-                  + Thêm hạng mục
+                  <Icon name="plus" size={15} /> Thêm hạng mục
                 </button>
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "24px 1fr 130px 32px",
-                  gap: "8px",
-                  fontSize: "12px",
-                  color: "var(--muted, #4a5e5b)",
-                }}
-              >
-                <span />
-                <span>Nội dung</span>
-                <span>Thời điểm</span>
-                <span />
-              </div>
+              {items.length > 0 && (
+                <div className="dc-items-head">
+                  <span />
+                  <span>Nội dung</span>
+                  <span>Thời điểm</span>
+                  <span />
+                </div>
+              )}
 
               {items.map((it, idx) => {
                 const errText = itemErrors[it.id];
                 return (
                   <div key={it.id} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "24px 1fr 130px 32px",
-                        gap: "8px",
-                        alignItems: "center",
-                      }}
-                    >
-                      <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--muted, #4a5e5b)", textAlign: "center" }}>
-                        {idx + 1}
-                      </span>
+                    <div className="dc-item-row">
+                      <span className="dc-item-num">{idx + 1}</span>
                       <input
                         type="text"
+                        className={`dc-input ${errText ? "dc-input--error" : ""}`}
+                        style={{ height: "38px", fontSize: "13px" }}
                         placeholder="Nhập nội dung hạng mục..."
+                        aria-label={`Nội dung hạng mục ${idx + 1}`}
+                        aria-invalid={Boolean(errText)}
                         value={it.content}
                         disabled={isBusy}
                         onChange={(e) => handleItemChange(it.id, "content", e.target.value)}
-                        style={{
-                          height: "38px",
-                          padding: "0 12px",
-                          borderRadius: "8px",
-                          border: errText
-                            ? "1.5px solid var(--danger, #b91c1c)"
-                            : "1px solid var(--line-strong, #c2d4ce)",
-                          background: "#ffffff",
-                          color: "var(--ink, #1a2e2b)",
-                          fontSize: "13px",
-                          minWidth: 0,
-                        }}
                       />
                       <select
+                        className="dc-select dc-item-slot"
+                        style={{ height: "38px", padding: "0 8px", fontSize: "13px" }}
+                        aria-label={`Thời điểm hạng mục ${idx + 1}`}
                         value={it.timeOfDay}
                         disabled={isBusy}
                         onChange={(e) => handleItemChange(it.id, "timeOfDay", e.target.value)}
-                        style={{
-                          height: "38px",
-                          padding: "0 8px",
-                          borderRadius: "8px",
-                          border: "1px solid var(--line-strong, #c2d4ce)",
-                          background: "#ffffff",
-                          color: "var(--ink, #1a2e2b)",
-                          fontSize: "13px",
-                        }}
                       >
                         {TIME_SLOTS.map((slot) => (
                           <option key={slot} value={slot}>
@@ -818,24 +628,16 @@ export function Ui08Page() {
                       </select>
                       <button
                         type="button"
+                        className="dc-item-remove"
                         aria-label={`Xóa hạng mục ${idx + 1}`}
                         disabled={isBusy}
                         onClick={() => handleRemoveItem(it.id)}
-                        style={{
-                          height: "38px",
-                          width: "32px",
-                          borderRadius: "8px",
-                          border: "1px solid var(--line, #dce4e2)",
-                          background: "#ffffff",
-                          color: "var(--muted, #4a5e5b)",
-                          cursor: isBusy ? "not-allowed" : "pointer",
-                        }}
                       >
-                        ×
+                        <Icon name="x" size={15} />
                       </button>
                     </div>
                     {errText && (
-                      <div style={{ paddingLeft: "32px", fontSize: "12px", color: "var(--danger, #b91c1c)", fontWeight: 500 }}>
+                      <div role="alert" className="dc-error dc-item-error ui-field__error">
                         {errText}
                       </div>
                     )}
@@ -845,184 +647,107 @@ export function Ui08Page() {
             </div>
 
             {planError && (
-              <div style={{ fontSize: "12.5px", color: "var(--danger, #b91c1c)", fontWeight: 500 }}>
+              <div role="alert" className="dc-error ui-field__error" style={{ fontSize: "12.5px" }}>
                 {planError}
               </div>
             )}
 
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                paddingTop: "10px",
-                borderTop: "1px solid var(--line, #dce4e2)",
-              }}
-            >
-              <span style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)" }}>
-                Ban hành sẽ tạo phiên bản {nextVersion}; phiên bản {Math.max(1, nextVersion - 1)} vẫn được lưu trong lịch sử.
+            <div className="dc-plan-foot">
+              <span style={{ fontSize: "12px", color: "var(--muted)" }}>
+                {nextVersion <= 1
+                  ? "Ban hành sẽ tạo Phiên bản 1 và hiển thị ngay cho bệnh nhân."
+                  : `Ban hành sẽ tạo Phiên bản ${nextVersion}; phiên bản ${nextVersion - 1} vẫn được lưu trong lịch sử.`}
               </span>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              <div className="dc-actions">
                 <button
                   type="button"
+                  className="dc-btn dc-btn--secondary"
                   disabled={isBusy}
                   onClick={() => handleSavePlan(false)}
-                  style={{
-                    padding: "9px 16px",
-                    borderRadius: "var(--radius-btn, 10px)",
-                    border: "1px solid var(--line-strong, #c2d4ce)",
-                    background: "#ffffff",
-                    color: "var(--ink, #1a2e2b)",
-                    fontSize: "13.5px",
-                    fontWeight: 600,
-                    cursor: isBusy ? "not-allowed" : "pointer",
-                    opacity: isBusy ? 0.65 : 1,
-                  }}
                 >
                   {planAction === "draft" ? "Đang lưu..." : "Lưu nháp"}
                 </button>
                 <button
                   type="button"
+                  className="dc-btn dc-btn--primary"
                   disabled={isBusy}
                   onClick={() => handleSavePlan(true)}
-                  style={{
-                    padding: "9px 16px",
-                    borderRadius: "var(--radius-btn, 10px)",
-                    border: "none",
-                    background: "var(--accent, #0f766e)",
-                    color: "var(--accent-ink, #ffffff)",
-                    fontSize: "13.5px",
-                    fontWeight: 600,
-                    cursor: isBusy ? "not-allowed" : "pointer",
-                    opacity: isBusy ? 0.65 : 1,
-                  }}
                 >
-                  {planAction === "publish" ? "Đang ban hành..." : "✈ Ban hành kế hoạch"}
+                  <Icon name="send" size={16} />
+                  {planAction === "publish" ? "Đang ban hành..." : "Ban hành kế hoạch"}
                 </button>
               </div>
             </div>
           </section>
         </div>
 
-        <aside
-          style={{
-            background: "#ffffff",
-            border: "1px solid var(--line, #dce4e2)",
-            borderRadius: "var(--radius, 14px)",
-            padding: "20px",
-            display: "flex",
-            flexDirection: "column",
-            gap: "16px",
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
+        <aside className="dc-card">
+          <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700, color: "var(--ink)" }}>
             Lịch sử và ghi nhận
           </h2>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #4a5e5b)" }}>
-              PHIÊN BẢN KẾ HOẠCH
-            </div>
-            {planVersions.map((ver) => (
-              <div
-                key={ver.id}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  background: "var(--bg, #f4f7f6)",
-                  border: "1px solid var(--line, #dce4e2)",
-                  display: "flex",
-                  alignItems: "flex-start",
-                  justifyContent: "space-between",
-                  gap: "8px",
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink, #1a2e2b)" }}>
-                    {ver.title}
+            <div className="dc-side-label">PHIÊN BẢN KẾ HOẠCH</div>
+            {planVersions.length === 0 ? (
+              <StateBlock
+                status="empty"
+                emptyTitle="Chưa có phiên bản ban hành"
+                emptyDescription="Khi bạn ban hành kế hoạch chăm sóc, lịch sử các phiên bản sẽ hiện tại đây."
+              />
+            ) : (
+              planVersions.map((ver) => (
+                <div key={ver.id} className="dc-version-item">
+                  <div>
+                    <div style={{ fontSize: "13.5px", fontWeight: 700, color: "var(--ink)" }}>
+                      {ver.title}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "2px" }}>
+                      {ver.meta}
+                    </div>
                   </div>
-                  <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", marginTop: "2px" }}>
-                    {ver.meta}
-                  </div>
+                  <span className={`dc-pill ${ver.status === "ACTIVE" ? "dc-pill--success" : "dc-pill--neutral"}`}>
+                    • {ver.statusLabel}
+                  </span>
                 </div>
-                <span
-                  style={{
-                    padding: "2px 8px",
-                    borderRadius: "999px",
-                    background: ver.status === "ACTIVE" ? "#dcfce7" : "#e5e7eb",
-                    color: ver.status === "ACTIVE" ? "#15803d" : "#4b5563",
-                    fontSize: "11.5px",
-                    fontWeight: 600,
-                    flexShrink: 0,
-                  }}
-                >
-                  • {ver.statusLabel}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--muted, #4a5e5b)" }}>
-              GHI NHẬN CỦA BỆNH NHÂN
-            </div>
-            {patientLogs.map((log) => (
-              <div
-                key={log.id}
-                style={{
-                  padding: "10px 0",
-                  borderTop: "1px solid var(--line, #dce4e2)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "4px",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink, #1a2e2b)" }}>
-                    {log.title}
-                  </span>
-                  <span
-                    style={{
-                      padding: "2px 8px",
-                      borderRadius: "999px",
-                      background: "#eff6ff",
-                      color: "#1d4ed8",
-                      fontSize: "11px",
-                      fontWeight: 600,
-                      flexShrink: 0,
-                    }}
-                  >
-                    • Bệnh nhân tự ghi
-                  </span>
-                </div>
-                {log.note && (
-                  <div style={{ fontSize: "12px", color: "var(--muted, #4a5e5b)", fontStyle: "italic" }}>
-                    {log.note}
+            <div className="dc-side-label">GHI NHẬN CỦA BỆNH NHÂN</div>
+            {patientLogs.length === 0 ? (
+              <StateBlock
+                status="empty"
+                emptyTitle="Chưa có ghi nhận thực hiện"
+                emptyDescription="Tiến độ bệnh nhân tự đánh dấu theo ngày sẽ hiển thị tại đây."
+              />
+            ) : (
+              patientLogs.map((log) => (
+                <div key={log.id} className="dc-log-item">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                    <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink)" }}>
+                      {log.title}
+                    </span>
+                    <span className="dc-pill dc-pill--info" style={{ fontSize: "11px" }}>
+                      • Bệnh nhân tự ghi
+                    </span>
                   </div>
-                )}
-              </div>
-            ))}
+                  {log.note && (
+                    <div style={{ fontSize: "12px", color: "var(--muted)", fontStyle: "italic" }}>
+                      {log.note}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
           </div>
 
-          <div
-            style={{
-              padding: "10px 12px",
-              borderRadius: "10px",
-              background: "var(--bg, #f4f7f6)",
-              border: "1px solid var(--line, #dce4e2)",
-              fontSize: "12px",
-              color: "var(--muted, #4a5e5b)",
-              lineHeight: 1.45,
-            }}
-          >
-            ⓘ Ghi nhận do bệnh nhân tự khai, không phải kết luận về việc tuân thủ điều trị.
+          <div className="dc-note">
+            <Icon name="info" size={16} />
+            <span>Ghi nhận do bệnh nhân tự khai, không phải kết luận về việc tuân thủ điều trị.</span>
           </div>
         </aside>
       </div>
     </div>
   );
 }
-
-

@@ -1,0 +1,41 @@
+/* UI-09 — bố cục co giãn cho bộ lọc, lưới danh sách + biểu mẫu. */
+
+.pt-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
+}
+
+.pt-filters--doctor {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.pt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.pt-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pt-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .pt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .pt-filters,
+  .pt-filters--doctor,
+  .pt-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

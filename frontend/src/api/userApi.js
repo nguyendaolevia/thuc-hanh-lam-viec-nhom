@@ -99,12 +99,32 @@ export const userApi = {
     return { profileCode: String(code).toUpperCase(), role };
   },
 
+  /** Danh mục khoa (GET /departments) cho UI-12 cấp tài khoản nhân viên / bác sĩ. */
+  async departments() {
+    if (!USE_MOCK) {
+      return requestApi("/departments", { method: "GET" });
+    }
+    await delay(100);
+    return [
+      { id: "1", code: "NOI", name: "Khoa Nội tổng quát" },
+      { id: "2", code: "TIM", name: "Khoa Tim mạch" },
+      { id: "3", code: "NOI_TIET", name: "Khoa Nội tiết" },
+    ];
+  },
+
   /** Máy chủ sinh mật khẩu tạm, trả về một lần trong `temporaryPassword`. */
-  async create({ username, role, profileCode, fullName, phone }) {
+  async create({ username, role, profileCode, fullName, phone, departmentId }) {
     if (!USE_MOCK) {
       return requestApi("/users", {
         method: "POST",
-        body: JSON.stringify({ username, role, profileCode, fullName, phone }),
+        body: JSON.stringify({
+          username,
+          role,
+          profileCode,
+          fullName,
+          phone,
+          departmentId: departmentId || undefined,
+        }),
       });
     }
 
@@ -166,6 +186,12 @@ export const userApi = {
     const nextActive = Boolean(isActive);
     if (!nextActive && target.token === getAccessToken()) {
       throw createApiError(400, "CANNOT_LOCK_SELF", "Không thể tự khóa tài khoản đang đăng nhập");
+    }
+    if (!nextActive && target.role === "ADMIN" && target.isActive !== false) {
+      const activeAdmins = mockAccounts.filter((u) => u.role === "ADMIN" && u.isActive !== false).length;
+      if (activeAdmins <= 1) {
+        throw createApiError(409, "LAST_ADMIN", "Phải luôn còn ít nhất một quản trị viên đang hoạt động");
+      }
     }
 
     target.isActive = nextActive;

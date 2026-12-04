@@ -78,6 +78,8 @@ export const authApi = {
       fullName: acc.fullName,
       role: acc.role,
       mustChangePassword: Boolean(acc.mustChangePassword || acc.status === "PENDING_PASSWORD"),
+      patientCode: acc.role === "PATIENT" ? acc.patientCode || "BN-2048" : null,
+      departmentName: acc.role === "DOCTOR" || acc.role === "STAFF" ? acc.departmentName || "Khoa Tim mạch" : null,
     };
   },
 

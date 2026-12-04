@@ -6,6 +6,7 @@ export function StateBlock({
   status = "ready",
   emptyTitle = "Chưa có dữ liệu",
   emptyDescription = "",
+  emptyMessage = "",
   emptyActionLabel = "",
   emptyActionTo = "/",
   errorTitle = "Không tải được dữ liệu",
@@ -24,12 +25,12 @@ export function StateBlock({
   }
 
   if (status === "empty") {
+    // emptyMessage là tên cũ của emptyDescription, vài màn còn dùng.
+    const description = emptyDescription || emptyMessage;
     return (
       <div className="ui-state--empty">
         <h3 className="ui-state--empty__title">{emptyTitle}</h3>
-        {emptyDescription && (
-          <p className="ui-state--empty__desc">{emptyDescription}</p>
-        )}
+        {description && <p className="ui-state--empty__desc">{description}</p>}
         {emptyActionLabel && (
           <Link to={emptyActionTo} className="ui-btn ui-btn--secondary">
             {emptyActionLabel}

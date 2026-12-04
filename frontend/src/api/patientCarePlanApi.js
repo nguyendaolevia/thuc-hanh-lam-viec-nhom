@@ -241,8 +241,10 @@ async function loadRealCarePlans(planId, dateIso) {
   );
   const plans = details.map(({ plan, executions }) => {
     const defaultDate = clampDate(todayIso(), plan);
+    const rootKey = String(plan.rootPlanId || plan.planId);
     return {
       id: plan.planId,
+      rootKey,
       name: plan.title,
       versionLabel: `Phiên bản ${plan.versionNo}`,
       status: plan.status === "ACTIVE" ? "ACTIVE" : "REPLACED",
@@ -250,7 +252,7 @@ async function loadRealCarePlans(planId, dateIso) {
       doctorName: plan.publishedByName || plan.createdByName || "",
       dateRangeLabel: `${viDate(plan.startDate)} – ${plan.endDate ? viDate(plan.endDate) : "chưa định"}`,
       publishedLabel: `${viDate(instantToIsoDate(plan.publishedAt))} · Phiên bản ${plan.versionNo}`,
-      linkedVisitLabel: plan.visitId ? `Lần khám #${plan.visitId}` : "—",
+      linkedVisitLabel: plan.visitDate ? viDate(plan.visitDate) : plan.visitId ? "Đã gắn lần khám" : "—",
       defaultDate,
       startDate: plan.startDate,
       endDate: plan.endDate,
@@ -260,15 +262,30 @@ async function loadRealCarePlans(planId, dateIso) {
         timeLabel: it.schedule || "",
         instruction: it.description || "",
       })),
-      history: buildHistory(plan, executions),
+      ownHistory: buildHistory(plan, executions),
       executions,
     };
   });
-  const selected = plans.find((p) => p.id === String(planId)) || plans[0];
+  // Gộp lịch sử các phiên bản cùng chuỗi kế hoạch (TC-2.3-05) để bệnh nhân thấy các bản cũ ngay cột phải.
+  const historyByRoot = new Map();
+  for (const p of plans) {
+    const list = historyByRoot.get(p.rootKey) || [];
+    list.push(...p.ownHistory);
+    historyByRoot.set(p.rootKey, list);
+  }
+  for (const list of historyByRoot.values()) {
+    list.sort((a, b) => b.dateIso.localeCompare(a.dateIso));
+  }
+  const plansWithHistory = plans.map(({ ownHistory, executions, ...rest }) => ({
+    ...rest,
+    history: rest.status === "ACTIVE" ? historyByRoot.get(rest.rootKey) || ownHistory : ownHistory,
+    executions,
+  }));
+  const selected = plansWithHistory.find((p) => p.id === String(planId)) || plansWithHistory[0];
   const selectedDate = clampDate(dateIso || selected.defaultDate, selected);
   const state = dayState(selected.executions, selectedDate);
   return {
-    plans: plans.map(({ executions, ...rest }) => rest),
+    plans: plansWithHistory.map(({ executions: _executions, ...rest }) => rest),
     selectedPlanId: selected.id,
     selectedDate,
     ...state,

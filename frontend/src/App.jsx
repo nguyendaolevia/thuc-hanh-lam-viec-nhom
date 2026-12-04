@@ -42,8 +42,8 @@ function ForbiddenView({ currentRole }) {
     <section style={{ maxWidth: "520px", margin: "32px auto" }}>
       <StateBlock
         status="error"
-        errorTitle="403 — Không có quyền truy cập"
-        errorMessage={`Tài khoản ${ROLE_LABEL[currentRole] || currentRole} không có quyền truy cập màn hình này.`}
+        errorTitle="Không có quyền truy cập"
+        errorMessage={`Tài khoản ${ROLE_LABEL[currentRole] || currentRole} không có quyền truy cập trang này.`}
       />
       <div style={{ marginTop: "16px" }}>
         <Link to={homePath}>
@@ -64,7 +64,7 @@ function ProtectedRoute({ allowedRoles, children }) {
       <div style={{ padding: "48px 16px", maxWidth: "480px", margin: "0 auto" }}>
         <StateBlock
           status="loading"
-          loadingMessage="Đang kiểm tra phiên đăng nhập qua /auth/me..."
+          loadingMessage="Đang kiểm tra phiên đăng nhập..."
         />
       </div>
     );

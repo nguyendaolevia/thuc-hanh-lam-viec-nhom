@@ -1,13 +1,17 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { patientApi } from "../api";
 import { useAuth } from "../App";
 import { Input } from "../components/Input";
 import { StateBlock } from "../components/StateBlock";
+import "./patients.css";
+
+const DEFAULT_ASSIGNMENT_META = "Phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.";
 export function Ui09Page() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const currentUserRole = String(currentUser?.role || "STAFF").toUpperCase();
+  const isDoctor = currentUserRole === "DOCTOR";
   const [patients, setPatients] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
   const [doctors, setDoctors] = useState([]);
@@ -24,15 +28,18 @@ export function Ui09Page() {
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [formCode, setFormCode] = useState("");
   const [formBirthYear, setFormBirthYear] = useState("");
+  // Ngày sinh đầy đủ đang lưu; chỉ gửi ngày mới khi người dùng đổi năm (tránh ghi đè thành 01/01).
+  const [savedDob, setSavedDob] = useState("");
   const [formFullName, setFormFullName] = useState("");
   const [formPhone, setFormPhone] = useState("");
   const [formAddress, setFormAddress] = useState("");
   const [formDoctorId, setFormDoctorId] = useState("");
   const [formNotes, setFormNotes] = useState("");
-  const [assignmentMeta, setAssignmentMeta] = useState(
-    "Phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử."
-  );
+  const [assignmentMeta, setAssignmentMeta] = useState(DEFAULT_ASSIGNMENT_META);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  // Đọc trong hàm tải danh sách để không dính giá trị cũ của lần render trước.
+  const creatingRef = useRef(false);
+  creatingRef.current = isCreatingNew;
   const [formErrors, setFormErrors] = useState({});
   const [savingForm, setSavingForm] = useState(false);
   const [saveNotice, setSaveNotice] = useState("");
@@ -48,9 +55,12 @@ export function Ui09Page() {
       setFormDoctorId("");
       setFormNotes("");
       setFormErrors({});
+      setSavedDob("");
+      setAssignmentMeta(DEFAULT_ASSIGNMENT_META);
       return;
     }
     const year = patient.dateOfBirth ? String(patient.dateOfBirth).slice(0, 4) : "";
+    setSavedDob(patient.dateOfBirth || "");
     setSelectedPatientId(patient.id);
     setFormCode(patient.code || "");
     setFormBirthYear(year);
@@ -66,6 +76,8 @@ export function Ui09Page() {
           patient.assignedAtLabel ? ` lúc ${patient.assignedAtLabel}` : ""
         }. Mỗi lần đổi được lưu lịch sử.`
       );
+    } else {
+      setAssignmentMeta(DEFAULT_ASSIGNMENT_META);
     }
   }
 
@@ -91,11 +103,11 @@ export function Ui09Page() {
       setTotalPatients(total);
       setDoctors(docList);
 
-      if (!isCreatingNew && items.length > 0) {
+      if (!creatingRef.current && items.length > 0) {
         const targetId = preferredId || selectedPatientId;
         const found = items.find((p) => p.id === targetId) || items[0];
         fillFormFromPatient(found);
-      } else if (!isCreatingNew && items.length === 0) {
+      } else if (!creatingRef.current && items.length === 0) {
         fillFormFromPatient(null);
       }
     } catch (err) {
@@ -107,14 +119,16 @@ export function Ui09Page() {
     }
   }
 
-  useState(() => {
+  useEffect(() => {
     loadPatientsAndDoctors(1, "", "", "");
-  });
+    // Chỉ tải một lần khi mở màn; các lần sau gọi theo thao tác lọc / phân trang.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  function getDoctorName(doctorId) {
-    if (!doctorId) return "";
-    const doc = doctors.find((d) => d.id === doctorId);
-    return doc ? doc.fullName : doctorId;
+  function getDoctorName(patient) {
+    if (!patient.assignedDoctorId) return "";
+    const doc = doctors.find((d) => String(d.id) === String(patient.assignedDoctorId));
+    return doc ? doc.fullName : patient.assignedDoctorName || "Bác sĩ khoa khác";
   }
 
   function handleFilterSubmit(e) {
@@ -129,8 +143,11 @@ export function Ui09Page() {
 
   function handleStartCreate() {
     setIsCreatingNew(true);
+    creatingRef.current = true;
     setSelectedPatientId("");
-    setFormCode("Tự cấp khi lưu");
+    setSavedDob("");
+    setAssignmentMeta(DEFAULT_ASSIGNMENT_META);
+    setFormCode("");
     setFormBirthYear("");
     setFormFullName("");
     setFormPhone("");
@@ -143,6 +160,7 @@ export function Ui09Page() {
 
   function handleCancelForm() {
     setIsCreatingNew(false);
+    creatingRef.current = false;
     setSaveNotice("");
     const current = patients.find((p) => p.id === selectedPatientId) || patients[0] || null;
     fillFormFromPatient(current);
@@ -169,6 +187,9 @@ export function Ui09Page() {
     if (!formAddress.trim()) {
       nextErrors.address = "Vui lòng nhập địa chỉ";
     }
+    if (isCreatingNew && formCode.trim() && !/^[A-Za-z0-9-]{3,20}$/.test(formCode.trim())) {
+      nextErrors.code = "Mã bệnh nhân gồm 3–20 ký tự chữ, số hoặc dấu gạch";
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFormErrors(nextErrors);
@@ -177,9 +198,13 @@ export function Ui09Page() {
 
     setSavingForm(true);
     try {
-      const dob = `${formBirthYear.trim()}-01-01`;
+      const year = formBirthYear.trim();
+      // Giữ nguyên ngày sinh đầy đủ nếu năm không đổi; đổi năm thì lấy 01/01 của năm mới.
+      const dob = savedDob && savedDob.slice(0, 4) === year ? savedDob : `${year}-01-01`;
       if (isCreatingNew) {
+        // Tạo hồ sơ và phân công bác sĩ trong cùng một yêu cầu (máy chủ làm trong một giao dịch).
         const created = await patientApi.create({
+          patientCode: formCode.trim() || null,
           fullName: formFullName.trim(),
           dateOfBirth: dob,
           gender: "OTHER",
@@ -187,17 +212,14 @@ export function Ui09Page() {
           address: formAddress.trim(),
           assignedDoctorId: formDoctorId || null,
         });
-        if (created?.id && formDoctorId && patientApi.assignDoctor) {
-          await patientApi.assignDoctor(created.id, { doctorId: formDoctorId });
-        }
         setIsCreatingNew(false);
-        setAssignmentMeta("Vừa phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.");
-        setSaveNotice("Đã tạo hồ sơ bệnh nhân mới.");
+        creatingRef.current = false;
+        setSaveNotice(`Đã tạo hồ sơ ${created?.code || "bệnh nhân mới"}.`);
         await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, created?.id || "");
       } else if (selectedPatientId) {
         await patientApi.update(selectedPatientId, {
           fullName: formFullName.trim(),
-          dateOfBirth: dob,
+          dateOfBirth: dob === savedDob ? undefined : dob,
           phone: formPhone.trim(),
           address: formAddress.trim(),
           notes: formNotes,
@@ -207,13 +229,13 @@ export function Ui09Page() {
         if (formDoctorId && formDoctorId !== (previous?.assignedDoctorId || "") && patientApi.assignDoctor) {
           await patientApi.assignDoctor(selectedPatientId, { doctorId: formDoctorId });
         }
-        setAssignmentMeta("Vừa cập nhật phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.");
         setSaveNotice("Đã lưu thông tin hành chính và phân công bác sĩ.");
         await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, selectedPatientId);
       }
     } catch (err) {
       const fe = err?.fieldErrors || {};
       const mapped = {
+        code: fe.patientCode,
         fullName: fe.fullName,
         birthYear: fe.dateOfBirth,
         phone: fe.phone,
@@ -222,7 +244,7 @@ export function Ui09Page() {
       if (Object.values(mapped).some(Boolean)) {
         setFormErrors(mapped);
       } else {
-        setFormErrors({ submit: err?.message || "Không thể lưu hồ sơ" });
+        setFormErrors({ submit: err?.message || "Không thể lưu hồ sơ. Dữ liệu đang nhập vẫn được giữ." });
       }
     } finally {
       setSavingForm(false);
@@ -232,6 +254,8 @@ export function Ui09Page() {
   const totalPages = Math.max(1, Math.ceil(totalPatients / limit));
   const startItem = totalPatients === 0 ? 0 : (page - 1) * limit + 1;
   const endItem = Math.min(totalPatients, page * limit);
+  // Chưa chọn hồ sơ nào (danh sách rỗng) thì không cho sửa biểu mẫu.
+  const formLocked = savingForm || (!isCreatingNew && !selectedPatientId);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -247,11 +271,13 @@ export function Ui09Page() {
         <div>
           <h1 style={{ margin: "0 0 4px", fontSize: "24px", color: "#0f172a" }}>Bệnh nhân</h1>
           <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
-            Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong khoa của bạn.
+            {isDoctor
+              ? "Bệnh nhân đang được giao cho bạn. Nhấn “Mở” để vào hồ sơ chuyên môn."
+              : "Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong khoa của bạn."}
           </p>
         </div>
 
-        {currentUserRole !== "DOCTOR" && (
+        {!isDoctor && (
           <button
             type="button"
             onClick={handleStartCreate}
@@ -278,13 +304,12 @@ export function Ui09Page() {
 
       <form
         onSubmit={handleFilterSubmit}
+        className={`pt-filters ${isDoctor ? "pt-filters--doctor" : ""}`}
         style={{
           background: "#ffffff",
           border: "1px solid #e2e8e4",
           borderRadius: "12px",
           padding: "16px 18px",
-          display: "grid",
-          gridTemplateColumns: "1.6fr 1fr auto",
           gap: "14px",
           alignItems: "end",
         }}
@@ -329,11 +354,13 @@ export function Ui09Page() {
           </div>
         </div>
 
+        {!isDoctor && (
         <div>
-          <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
+          <label htmlFor="ui09-doctor-filter" style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
             Bác sĩ phụ trách
           </label>
           <select
+            id="ui09-doctor-filter"
             value={doctorFilter}
             onChange={(e) => setDoctorFilter(e.target.value)}
             style={{
@@ -354,6 +381,7 @@ export function Ui09Page() {
             ))}
           </select>
         </div>
+        )}
 
         <button
           type="submit"
@@ -373,14 +401,7 @@ export function Ui09Page() {
         </button>
       </form>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1.45fr 1fr",
-          gap: "18px",
-          alignItems: "start",
-        }}
-      >
+      <div className={`pt-grid ${isDoctor ? "pt-grid--single" : ""}`}>
         <div
           style={{
             background: "#ffffff",
@@ -425,7 +446,7 @@ export function Ui09Page() {
                   {patients.map((p) => {
                     const isSelected = !isCreatingNew && p.id === selectedPatientId;
                     const birthYear = p.dateOfBirth ? String(p.dateOfBirth).slice(0, 4) : "";
-                    const docName = getDoctorName(p.assignedDoctorId);
+                    const docName = getDoctorName(p);
 
                     return (
                       <tr
@@ -474,12 +495,13 @@ export function Ui09Page() {
                           <button
                             type="button"
                             onClick={() => {
-                              if (currentUserRole === "DOCTOR") {
+                              if (isDoctor) {
                                 // TC-3.1-03: bác sĩ mở hồ sơ chuyên môn của đúng bệnh nhân.
                                 navigate(`/ui-08?patientId=${encodeURIComponent(p.id)}`);
                                 return;
                               }
                               setIsCreatingNew(false);
+                              creatingRef.current = false;
                               setSaveNotice("");
                               fillFormFromPatient(p);
                             }}
@@ -560,21 +582,9 @@ export function Ui09Page() {
               </button>
             </div>
           </div>
-
-          <div
-            style={{
-              marginTop: "12px",
-              padding: "10px 12px",
-              borderRadius: "8px",
-              background: "#f8fafc",
-              color: "#64748b",
-              fontSize: "12.5px",
-            }}
-          >
-            ⓘ Bác sĩ đăng nhập chỉ thấy bệnh nhân được giao và mở hồ sơ chuyên môn (UI-09), không thấy biểu mẫu hành chính.
-          </div>
         </div>
 
+        {!isDoctor && (
         <div
           style={{
             background: "#ffffff",
@@ -615,50 +625,51 @@ export function Ui09Page() {
             </div>
           )}
 
-          {currentUserRole === "DOCTOR" ? (
-            <div
-              style={{
-                padding: "12px",
-                borderRadius: "8px",
-                background: "#f8fafc",
-                color: "#475569",
-                fontSize: "13px",
-              }}
-            >
-              Hồ sơ {formCode || ""} · {formFullName || ""} ({formBirthYear || ""}). Vai trò Bác sĩ chỉ xem hồ sơ được giao và mở hồ sơ chuyên môn, không chỉnh sửa biểu mẫu hành chính.
-            </div>
-          ) : (
             <form onSubmit={handleSaveForm} noValidate style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "12px" }}>
+              <div className="pt-form-row">
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
-                    <label style={{ fontWeight: 600, color: "#0f172a" }}>Mã bệnh nhân</label>
+                    <label htmlFor="ui09-code" style={{ fontWeight: 600, color: "#0f172a" }}>Mã bệnh nhân</label>
                     <span style={{ color: "#94a3b8", fontSize: "12px" }}>Duy nhất</span>
                   </div>
                   <input
+                    id="ui09-code"
                     type="text"
-                    readOnly
+                    readOnly={!isCreatingNew}
+                    disabled={savingForm}
+                    maxLength={20}
+                    placeholder={isCreatingNew ? "Để trống để hệ thống tự cấp" : ""}
                     value={formCode}
+                    onChange={(e) => setFormCode(e.target.value.toUpperCase())}
+                    aria-invalid={Boolean(formErrors.code)}
                     style={{
                       width: "100%",
                       height: "38px",
                       padding: "0 12px",
                       borderRadius: "8px",
-                      border: "1px solid #e2e8e4",
-                      background: "#f8fafc",
+                      border: formErrors.code ? "1px solid #dc2626" : isCreatingNew ? "1px solid #cbd5e1" : "1px solid #e2e8e4",
+                      background: isCreatingNew ? "#ffffff" : "#f8fafc",
                       color: "#334155",
                       fontSize: "14px",
                       boxSizing: "border-box",
                     }}
                   />
+                  {formErrors.code && (
+                    <div role="alert" style={{ fontSize: "12px", color: "#dc2626", marginTop: "4px" }}>{formErrors.code}</div>
+                  )}
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
+                  <label htmlFor="ui09-birth-year" style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#0f172a", marginBottom: "6px" }}>
                     Năm sinh
                   </label>
                   <input
+                    id="ui09-birth-year"
                     type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    disabled={formLocked}
+                    aria-invalid={Boolean(formErrors.birthYear)}
                     value={formBirthYear}
                     onChange={(e) => setFormBirthYear(e.target.value)}
                     style={{
@@ -682,7 +693,8 @@ export function Ui09Page() {
                 label="Họ và tên"
                 value={formFullName}
                 error={formErrors.fullName}
-                disabled={savingForm}
+                disabled={formLocked}
+                maxLength={150}
                 onChange={(e) => setFormFullName(e.target.value)}
               />
 
@@ -691,7 +703,9 @@ export function Ui09Page() {
                 label="Số điện thoại"
                 value={formPhone}
                 error={formErrors.phone}
-                disabled={savingForm}
+                disabled={formLocked}
+                inputMode="tel"
+                maxLength={20}
                 onChange={(e) => setFormPhone(e.target.value)}
               />
 
@@ -700,18 +714,20 @@ export function Ui09Page() {
                 label="Địa chỉ"
                 value={formAddress}
                 error={formErrors.address}
-                disabled={savingForm}
+                disabled={formLocked}
+                maxLength={255}
                 onChange={(e) => setFormAddress(e.target.value)}
               />
 
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
-                  <label style={{ fontWeight: 600, color: "#0f172a" }}>Bác sĩ phụ trách</label>
+                  <label htmlFor="ui09-doctor" style={{ fontWeight: 600, color: "#0f172a" }}>Bác sĩ phụ trách</label>
                   <span style={{ color: "#94a3b8", fontSize: "12px" }}>Trong đơn vị</span>
                 </div>
                 <select
+                  id="ui09-doctor"
                   value={formDoctorId}
-                  disabled={savingForm}
+                  disabled={formLocked}
                   onChange={(e) => setFormDoctorId(e.target.value)}
                   style={{
                     width: "100%",
@@ -739,7 +755,7 @@ export function Ui09Page() {
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingTop: "6px" }}>
                 <button
                   type="button"
-                  disabled={savingForm}
+                  disabled={formLocked}
                   onClick={handleCancelForm}
                   style={{
                     height: "38px",
@@ -757,7 +773,7 @@ export function Ui09Page() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingForm}
+                  disabled={formLocked}
                   style={{
                     height: "38px",
                     padding: "0 16px",
@@ -770,12 +786,12 @@ export function Ui09Page() {
                     cursor: "pointer",
                   }}
                 >
-                  {savingForm ? "Đang lưu..." : "✓ Lưu hồ sơ"}
+                  {savingForm ? "Đang lưu..." : "Lưu hồ sơ"}
                 </button>
               </div>
             </form>
-          )}
         </div>
+        )}
       </div>
     </div>
   );

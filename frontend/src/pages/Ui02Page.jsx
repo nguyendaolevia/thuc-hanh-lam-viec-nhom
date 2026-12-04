@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { patientDashboardApi } from "../api";
 import { useAuth } from "../App";
 import { StateBlock } from "../components/StateBlock";
+import { Icon } from "./aptIcons";
 
 export function Ui02Page() {
   const navigate = useNavigate();
@@ -38,6 +39,7 @@ export function Ui02Page() {
     currentUser?.fullName && currentUser.fullName !== "Bệnh nhân"
       ? currentUser.fullName
       : data?.patient?.fullName || "Nguyễn Văn Thành";
+  const patientCode = data?.patient?.code || currentUser?.patientCode || "";
 
   if (loading && !data) {
     return (
@@ -119,50 +121,44 @@ export function Ui02Page() {
           <p
             style={{
               margin: 0,
-              fontSize: "13.5px",
+              fontSize: "14px",
               color: "var(--muted, #4a5e5b)",
             }}
           >
+            {patientCode ? `Mã BN: ${patientCode} · ` : ""}
             {data?.dateLabel || "Thứ Tư, 28/10/2026"} · Thông tin dưới đây chỉ thuộc hồ sơ của bạn.
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={refreshing}
-          onClick={() => loadOverview(true)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "7px",
-            padding: "8px 14px",
-            borderRadius: "9px",
-            border: "1px solid var(--line, #dce4e2)",
-            background: "#ffffff",
-            color: "var(--ink, #1a2e2b)",
-            fontSize: "13px",
-            fontWeight: 600,
-            cursor: refreshing ? "not-allowed" : "pointer",
-            opacity: refreshing ? 0.65 : 1,
-          }}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          {data?.updatedAtLabel && (
+            <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
+              Cập nhật lúc {data.updatedAtLabel}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => loadOverview(true)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "7px",
+              padding: "8px 14px",
+              borderRadius: "9px",
+              border: "1px solid var(--line, #dce4e2)",
+              background: "#ffffff",
+              color: "var(--ink, #1a2e2b)",
+              fontSize: "13.5px",
+              fontWeight: 600,
+              cursor: refreshing ? "not-allowed" : "pointer",
+              opacity: refreshing ? 0.65 : 1,
+            }}
           >
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-          </svg>
-          <span>{refreshing ? "Đang làm mới..." : "Làm mới"}</span>
-        </button>
+            <Icon name="refresh" size={14} />
+            <span>{refreshing ? "Đang làm mới..." : "Làm mới"}</span>
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -170,7 +166,24 @@ export function Ui02Page() {
           status="error"
           errorTitle="Cập nhật dữ liệu chưa thành công"
           errorMessage={errorMsg}
+          onRetry={() => loadOverview(true)}
         />
+      )}
+
+      {!errorMsg && data?.partialWarning && (
+        <div
+          role="status"
+          style={{
+            padding: "10px 14px",
+            borderRadius: "10px",
+            background: "var(--warn-soft)",
+            color: "var(--warn)",
+            fontSize: "13px",
+            fontWeight: 500,
+          }}
+        >
+          {data.partialWarning}
+        </div>
       )}
 
       {/* Thẻ 1: LỊCH TÁI KHÁM SẮP TỚI */}
@@ -293,7 +306,7 @@ export function Ui02Page() {
                 flexShrink: 0,
               }}
             >
-              <span>→</span>
+              <Icon name="arrowRight" size={16} />
               <span>Xem lịch tái khám</span>
             </button>
           </div>
@@ -307,12 +320,12 @@ export function Ui02Page() {
                 padding: "10px 14px",
                 borderRadius: "9px",
                 background: "rgba(255, 255, 255, 0.12)",
-                fontSize: "13px",
+                fontSize: "13.5px",
                 color: "#f0f7f4",
                 lineHeight: 1.45,
               }}
             >
-              <span style={{ fontWeight: 700, flexShrink: 0 }}>ⓘ</span>
+              <Icon name="info" size={16} />
               <span>{appt.prepNote}</span>
             </div>
           )}
@@ -321,7 +334,7 @@ export function Ui02Page() {
         <StateBlock
           status="empty"
           emptyTitle="Chưa có lịch tái khám sắp tới"
-          emptyMessage="Khi nhân viên y tế lập lịch hẹn tái khám mới, thông tin sẽ hiển thị tại đây."
+          emptyDescription="Khi nhân viên y tế lập lịch hẹn tái khám mới, thông tin sẽ hiển thị tại đây."
         />
       )}
 
@@ -405,7 +418,7 @@ export function Ui02Page() {
             <StateBlock
               status="empty"
               emptyTitle="Chưa có kế hoạch chăm sóc hiệu lực"
-              emptyMessage="Bác sĩ phụ trách sẽ ban hành kế hoạch chăm sóc sau buổi khám."
+              emptyDescription="Bác sĩ phụ trách sẽ ban hành kế hoạch chăm sóc sau buổi khám."
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column" }}>
@@ -426,19 +439,21 @@ export function Ui02Page() {
                         : "none",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "14px", minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", minWidth: 0, flex: "1 1 210px" }}>
                     <span
                       style={{
                         fontSize: "13px",
                         fontWeight: 600,
                         color: "var(--muted, #4a5e5b)",
-                        minWidth: "42px",
+                        minWidth: "68px",
+                        flexShrink: 0,
+                        whiteSpace: "nowrap",
                         paddingTop: "2px",
                       }}
                     >
                       {item.time}
                     </span>
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
                       <div
                         style={{
                           fontSize: "14px",
@@ -460,7 +475,7 @@ export function Ui02Page() {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", flexShrink: 0 }}>
                     {item.selfRecorded && (
                       <span
                         style={{
@@ -726,7 +741,7 @@ export function Ui02Page() {
               <StateBlock
                 status="empty"
                 emptyTitle="Không có thông báo mới"
-                emptyMessage="Bạn chưa có thông báo nhắc lịch hoặc phản hồi mới."
+                emptyDescription="Bạn chưa có thông báo nhắc lịch hoặc phản hồi mới."
               />
             ) : (
               <div style={{ display: "flex", flexDirection: "column" }}>

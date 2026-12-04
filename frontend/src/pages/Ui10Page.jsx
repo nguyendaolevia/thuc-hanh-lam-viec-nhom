@@ -1,5 +1,5 @@
 // UI-10 · Điều phối lịch và duyệt đổi lịch (nhân viên y tế). Thiết kế: Figma "UI-10 · Điều phối lịch và duyệt đổi lịch".
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { patientApi } from "../api";
 import {
   appointmentApi,
@@ -8,6 +8,7 @@ import {
   formatDate,
   formatShort,
   formatTime,
+  isoDateVN,
   todayVN,
 } from "../api";
 import { StateBlock } from "../components/StateBlock";
@@ -31,6 +32,7 @@ const ACTION_LABEL = {
 const requestCode = (id) => `#DL-${String(id).padStart(3, "0")}`;
 
 const EMPTY_FORM = {
+  slotId: "",
   doctorId: "",
   date: "",
   startTime: "",
@@ -90,7 +92,10 @@ function StatusMenu({ appointment, onPick }) {
 export function Ui10Page() {
   const [doctors, setDoctors] = useState([]);
   const [patients, setPatients] = useState([]);
+  const [patientQuery, setPatientQuery] = useState("");
   const [patientsError, setPatientsError] = useState("");
+  const [freeSlots, setFreeSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
 
   // ----- bảng lịch hẹn
   const [filters, setFilters] = useState({ date: "", doctorId: "", status: "" });
@@ -145,15 +150,48 @@ export function Ui10Page() {
     }
   }, []);
 
+  const loadFreeSlots = useCallback(async (doctorId = "", date = "") => {
+    setSlotsLoading(true);
+    try {
+      const items = await appointmentApi.listSlots({ doctorId, date, available: true });
+      setFreeSlots(Array.isArray(items) ? items : []);
+    } catch {
+      setFreeSlots([]);
+    } finally {
+      setSlotsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     appointmentApi.listDoctors().then(setDoctors).catch(() => setDoctors([]));
-    patientApi
-      .list({ limit: 100 })
-      .then((d) => setPatients(d.items || []))
-      .catch(() => setPatientsError("Chưa tải được danh sách bệnh nhân"));
     loadRequests();
     loadActivity();
   }, [loadRequests, loadActivity]);
+
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(() => {
+      patientApi
+        .list({ q: patientQuery.trim(), limit: 100 })
+        .then((d) => {
+          if (alive) {
+            setPatients(d.items || []);
+            setPatientsError("");
+          }
+        })
+        .catch(() => {
+          if (alive) setPatientsError("Chưa tải được danh sách bệnh nhân");
+        });
+    }, patientQuery ? 250 : 0);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [patientQuery]);
+
+  useEffect(() => {
+    loadFreeSlots(form.doctorId, form.date);
+  }, [form.doctorId, form.date, loadFreeSlots]);
 
   useEffect(() => {
     loadList();
@@ -163,6 +201,7 @@ export function Ui10Page() {
     loadList();
     loadRequests();
     loadActivity();
+    loadFreeSlots(form.doctorId, form.date);
   };
 
   const say = (text, tone = "ok") => setFlash({ text, tone });
@@ -207,7 +246,7 @@ export function Ui10Page() {
   const selectedReq = requests.items.find((r) => r.id === selectedReqId);
 
   const decide = async (kind) => {
-    if (!selectedReq) return;
+    if (!selectedReq || deciding) return;
     if (kind === "reject" && !rejectReason.trim()) {
       setRejectError("Vui lòng nhập lý do từ chối");
       return;
@@ -235,12 +274,53 @@ export function Ui10Page() {
 
   // ------------------------------------------------------------------ tạo khung / lịch
   const setField = (name) => (e) => {
-    setForm((f) => ({ ...f, [name]: e.target.value }));
-    setFormErrors((errs) => ({ ...errs, [name]: undefined }));
+    const val = e.target.value;
+    setForm((f) => {
+      const next = { ...f, [name]: val };
+      if (name === "doctorId" || name === "date") {
+        next.slotId = "";
+      }
+      return next;
+    });
+    setFormErrors((errs) => ({ ...errs, [name]: undefined, slotId: undefined }));
+  };
+
+  const handleSelectFreeSlot = (e) => {
+    const pickedId = e.target.value;
+    if (!pickedId) {
+      setForm((f) => ({ ...f, slotId: "" }));
+      setFormErrors((errs) => ({ ...errs, slotId: undefined }));
+      return;
+    }
+    const found = freeSlots.find((s) => String(s.id) === pickedId);
+    if (!found) return;
+    setForm((f) => ({
+      ...f,
+      slotId: String(found.id),
+      doctorId: String(found.doctorId),
+      date: isoDateVN(found.startAt),
+      startTime: formatTime(found.startAt),
+      endTime: formatTime(found.endAt),
+      location: found.location || "",
+    }));
+    setFormErrors((errs) => ({
+      ...errs,
+      slotId: undefined,
+      doctorId: undefined,
+      date: undefined,
+      startTime: undefined,
+      endTime: undefined,
+      location: undefined,
+    }));
   };
 
   const validate = (withPatient) => {
     const errs = {};
+    if (withPatient && form.slotId) {
+      if (!form.patientId) errs.patientId = "Vui lòng chọn bệnh nhân";
+      setFormErrors(errs);
+      return Object.keys(errs).length === 0;
+    }
     if (!form.doctorId) errs.doctorId = "Vui lòng chọn bác sĩ";
     if (!form.date) errs.date = "Vui lòng chọn ngày khám";
     else if (form.date < todayVN()) errs.date = "Ngày phải từ hôm nay trở đi";
@@ -256,6 +336,7 @@ export function Ui10Page() {
   };
 
   const submit = async (withPatient) => {
+    if (saving) return;
     if (!validate(withPatient)) return;
     setSaving(withPatient ? "appointment" : "slot");
     const slot = {
@@ -268,21 +349,51 @@ export function Ui10Page() {
     try {
       if (withPatient) {
         const patient = patients.find((p) => String(p.id) === form.patientId);
-        const created = await appointmentApi.createAppointment({
-          ...slot,
-          patientId: form.patientId,
-          patientLabel: patient?.fullName,
-          preparationNote: form.preparationNote,
-        });
+        // Dùng slotId đã chọn, hoặc ghép khung trống khớp hoàn toàn bác sĩ/ngày/giờ/phòng để tránh 409 SLOT_OVERLAP (TC-4.2-07).
+        const matchedSlotId =
+          form.slotId ||
+          freeSlots.find(
+            (s) =>
+              String(s.doctorId) === String(form.doctorId) &&
+              isoDateVN(s.startAt) === form.date &&
+              formatTime(s.startAt) === form.startTime &&
+              formatTime(s.endAt) === form.endTime &&
+              String(s.location || "").trim().toLowerCase() === slot.location.toLowerCase()
+          )?.id ||
+          "";
+        const payload = matchedSlotId
+          ? {
+              slotId: String(matchedSlotId),
+              patientId: form.patientId,
+              patientLabel: patient?.fullName,
+              preparationNote: form.preparationNote,
+            }
+          : {
+              ...slot,
+              patientId: form.patientId,
+              patientLabel: patient?.fullName,
+              preparationNote: form.preparationNote,
+            };
+        const created = await appointmentApi.createAppointment(payload);
         say(`Đã tạo lịch ${formatShort(created.startAt)} cho ${created.patientName}.`);
+        setForm((f) => ({ ...EMPTY_FORM, doctorId: f.doctorId, date: f.date, location: f.location }));
       } else {
-        await appointmentApi.createSlot(slot);
+        const createdSlot = await appointmentApi.createSlot(slot);
         say(`Đã tạo khung ${formatDate(`${form.date}T${form.startTime}:00+07:00`)} · ${form.startTime}–${form.endTime}.`);
+        setForm((f) => ({
+          ...EMPTY_FORM,
+          doctorId: f.doctorId,
+          date: f.date,
+          location: f.location,
+          slotId: createdSlot?.id ? String(createdSlot.id) : "",
+          startTime: createdSlot?.startAt ? formatTime(createdSlot.startAt) : "",
+          endTime: createdSlot?.endAt ? formatTime(createdSlot.endAt) : "",
+        }));
       }
-      setForm((f) => ({ ...EMPTY_FORM, doctorId: f.doctorId, location: f.location }));
       setFormErrors({});
       loadList();
       loadActivity();
+      loadFreeSlots(form.doctorId, form.date);
     } catch (e) {
       setFormErrors(e.fieldErrors || {});
       say(e.message, "error");
@@ -376,59 +487,61 @@ export function Ui10Page() {
                 {list.items.map((a) => {
                   const st = APPOINTMENT_STATUS[a.status] || { label: a.status, tone: "neutral" };
                   const isCancelling = cancelling?.id === a.id;
-                  return [
-                    <tr key={a.id}>
-                      <td>
-                        <span className="apt-cell-main">{formatTime(a.startAt)}</span>
-                        <span className="apt-cell-sub">{formatDate(a.startAt)}</span>
-                      </td>
-                      <td>
-                        {a.patientName}
-                        <span className="apt-cell-sub">{a.patientCode}</span>
-                      </td>
-                      <td>{a.doctorName}</td>
-                      <td>{a.location}</td>
-                      <td>
-                        <StatusBadge label={st.label} tone={st.tone} />
-                        {a.statusReason && a.status !== "CONFIRMED" && (
-                          <span className="apt-cell-sub">{a.statusReason}</span>
-                        )}
-                      </td>
-                      <td>
-                        {a.status === "CONFIRMED" ? (
-                          rowBusy === a.id ? <span className="apt-cell-sub">Đang cập nhật…</span>
-                            : <StatusMenu appointment={a} onPick={onPickStatus} />
-                        ) : (
-                          <span className="apt-cell-sub">{a.statusChangedByName || "—"}</span>
-                        )}
-                      </td>
-                    </tr>,
-                    isCancelling && (
-                      <tr key={`${a.id}-cancel`}>
-                        <td colSpan={6}>
-                          <div className="apt-inline">
-                            <div className="apt-field">
-                              <label htmlFor={`cancel-${a.id}`}>Lý do hủy lịch {a.patientCode}</label>
-                              <input id={`cancel-${a.id}`} className="apt-input" autoFocus
-                                value={cancelling.reason} maxLength={255}
-                                aria-invalid={Boolean(cancelling.error)}
-                                placeholder="Ví dụ: Bác sĩ nghỉ đột xuất"
-                                onChange={(e) => setCancelling({ ...cancelling, reason: e.target.value, error: "" })} />
-                              {cancelling.error && <p className="apt-error">{cancelling.error}</p>}
-                            </div>
-                            <div className="apt-actions" style={{ marginTop: 26 }}>
-                              <button type="button" className="apt-btn apt-btn--secondary"
-                                onClick={() => setCancelling(null)}>Thôi</button>
-                              <button type="button" className="apt-btn apt-btn--danger"
-                                disabled={rowBusy === a.id} onClick={() => confirmCancel(a)}>
-                                <Icon name="x" /> Xác nhận hủy
-                              </button>
-                            </div>
-                          </div>
+                  return (
+                    <Fragment key={a.id}>
+                      <tr>
+                        <td>
+                          <span className="apt-cell-main">{formatTime(a.startAt)}</span>
+                          <span className="apt-cell-sub">{formatDate(a.startAt)}</span>
+                        </td>
+                        <td>
+                          {a.patientName}
+                          <span className="apt-cell-sub">{a.patientCode}</span>
+                        </td>
+                        <td>{a.doctorName}</td>
+                        <td>{a.location}</td>
+                        <td>
+                          <StatusBadge label={st.label} tone={st.tone} />
+                          {a.statusReason && a.status !== "CONFIRMED" && (
+                            <span className="apt-cell-sub">{a.statusReason}</span>
+                          )}
+                        </td>
+                        <td>
+                          {a.status === "CONFIRMED" ? (
+                            rowBusy === a.id ? <span className="apt-cell-sub">Đang cập nhật…</span>
+                              : <StatusMenu appointment={a} onPick={onPickStatus} />
+                          ) : (
+                            <span className="apt-cell-sub">{a.statusChangedByName || "—"}</span>
+                          )}
                         </td>
                       </tr>
-                    ),
-                  ];
+                      {isCancelling && (
+                        <tr>
+                          <td colSpan={6}>
+                            <div className="apt-inline">
+                              <div className="apt-field">
+                                <label htmlFor={`cancel-${a.id}`}>Lý do hủy lịch {a.patientCode}</label>
+                                <input id={`cancel-${a.id}`} className="apt-input" autoFocus
+                                  value={cancelling.reason} maxLength={255}
+                                  aria-invalid={Boolean(cancelling.error)}
+                                  placeholder="Ví dụ: Bác sĩ nghỉ đột xuất"
+                                  onChange={(e) => setCancelling({ ...cancelling, reason: e.target.value, error: "" })} />
+                                {cancelling.error && <p className="apt-error">{cancelling.error}</p>}
+                              </div>
+                              <div className="apt-actions" style={{ marginTop: 26 }}>
+                                <button type="button" className="apt-btn apt-btn--secondary"
+                                  onClick={() => setCancelling(null)}>Thôi</button>
+                                <button type="button" className="apt-btn apt-btn--danger"
+                                  disabled={rowBusy === a.id} onClick={() => confirmCancel(a)}>
+                                  <Icon name="x" /> Xác nhận hủy
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
                 })}
               </tbody>
             </table>
@@ -481,29 +594,59 @@ export function Ui10Page() {
                   {err("date") && <p className="apt-error">{err("date")}</p>}
                 </div>
               </div>
+              <div className="apt-field">
+                <label htmlFor="c-slot">Khung giờ trống có sẵn</label>
+                <select id="c-slot" className="apt-select" value={form.slotId} onChange={handleSelectFreeSlot}
+                  aria-invalid={Boolean(err("slotId"))}>
+                  <option value="">
+                    {slotsLoading
+                      ? "Đang tải khung giờ trống…"
+                      : freeSlots.length
+                        ? `— Tạo khung giờ mới (hoặc chọn ${freeSlots.length} khung trống) —`
+                        : "— Chưa có khung trống khớp bộ lọc, tạo khung mới bên dưới —"}
+                  </option>
+                  {freeSlots.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {formatDate(s.startAt)} · {formatTime(s.startAt)}–{formatTime(s.endAt)} · {s.doctorName} · {s.location}
+                    </option>
+                  ))}
+                </select>
+                {err("slotId") ? <p className="apt-error">{err("slotId")}</p>
+                  : <p className="apt-hint">Chọn khung trống đã mở để đặt lịch ngay, hoặc để trống để tạo khung mới.</p>}
+              </div>
               <div className="apt-row apt-row--3">
                 <div className="apt-field">
                   <label htmlFor="c-start">Bắt đầu</label>
                   <input id="c-start" type="time" className="apt-input" value={form.startTime}
-                    onChange={setField("startTime")} aria-invalid={Boolean(err("startTime"))} />
+                    disabled={Boolean(form.slotId)} onChange={setField("startTime")} aria-invalid={Boolean(err("startTime"))} />
                   {err("startTime") && <p className="apt-error">{err("startTime")}</p>}
                 </div>
                 <div className="apt-field">
                   <label htmlFor="c-end">Kết thúc</label>
                   <input id="c-end" type="time" className="apt-input" value={form.endTime}
-                    onChange={setField("endTime")} aria-invalid={Boolean(err("endTime"))} />
+                    disabled={Boolean(form.slotId)} onChange={setField("endTime")} aria-invalid={Boolean(err("endTime"))} />
                   {err("endTime") && <p className="apt-error">{err("endTime")}</p>}
                 </div>
                 <div className="apt-field">
                   <label htmlFor="c-loc">Địa điểm</label>
                   <input id="c-loc" className="apt-input" value={form.location} maxLength={150}
-                    placeholder="Phòng 204, khu A" onChange={setField("location")}
+                    disabled={Boolean(form.slotId)} placeholder="Phòng 204, khu A" onChange={setField("location")}
                     aria-invalid={Boolean(err("location"))} />
                   {err("location") && <p className="apt-error">{err("location")}</p>}
                 </div>
               </div>
               <div className="apt-field">
                 <label htmlFor="c-patient">Bệnh nhân</label>
+                <input
+                  id="c-patient-search"
+                  type="search"
+                  className="apt-input"
+                  value={patientQuery}
+                  placeholder="Tìm nhanh theo mã BN, tên hoặc SĐT…"
+                  aria-label="Tìm nhanh bệnh nhân"
+                  onChange={(e) => setPatientQuery(e.target.value)}
+                  style={{ marginBottom: 6 }}
+                />
                 <select id="c-patient" className="apt-select" value={form.patientId} onChange={setField("patientId")}
                   aria-invalid={Boolean(err("patientId"))}>
                   <option value="">Chọn bệnh nhân</option>
@@ -513,7 +656,6 @@ export function Ui10Page() {
                 </select>
                 {err("patientId") ? <p className="apt-error">{err("patientId")}</p>
                   : <p className="apt-hint">{patientsError || "Để trống nếu chỉ tạo khung tiếp nhận."}</p>}
-                {err("slotId") && <p className="apt-error">{err("slotId")}</p>}
               </div>
               <div className="apt-field">
                 <label htmlFor="c-prep">Hướng dẫn chuẩn bị</label>
@@ -522,7 +664,7 @@ export function Ui10Page() {
                   onChange={setField("preparationNote")} />
               </div>
               <div className="apt-actions">
-                <button type="button" className="apt-btn apt-btn--secondary" disabled={Boolean(saving)}
+                <button type="button" className="apt-btn apt-btn--secondary" disabled={Boolean(saving) || Boolean(form.slotId)}
                   onClick={() => submit(false)}>
                   {saving === "slot" ? "Đang tạo…" : "Chỉ tạo khung"}
                 </button>

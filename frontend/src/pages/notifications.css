@@ -1,0 +1,263 @@
+/* UI-07 Thông báo — theo Figma "UI sau khi đồng bộ" (263:655). */
+
+.nt-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.nt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nt-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.nt-tab {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  padding: 7px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-tab.is-active {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--accent);
+}
+
+.nt-order {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.nt-pad {
+  padding: var(--space-6);
+}
+
+.nt-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.nt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nt-item {
+  display: grid;
+  grid-template-columns: 8px 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nt-item.is-unread {
+  background: var(--accent-soft);
+}
+
+.nt-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.nt-item.is-unread .nt-dot {
+  background: var(--accent);
+}
+
+.nt-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nt-item.is-read .nt-icon {
+  color: var(--muted);
+}
+
+.nt-body {
+  min-width: 0;
+}
+
+.nt-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.nt-expired {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nt-expired::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.nt-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.nt-item.is-unread .nt-title {
+  font-weight: 600;
+}
+
+.nt-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.nt-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.nt-time {
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nt-link:hover {
+  text-decoration: underline;
+}
+
+.nt-read {
+  font-size: 14px;
+  color: var(--muted);
+  min-width: 56px;
+}
+
+.nt-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 24px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .nt-item {
+    grid-template-columns: 8px 40px minmax(0, 1fr);
+  }
+
+  .nt-side {
+    grid-column: 3;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .nt-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 16px;
+  }
+
+  .nt-tabs {
+    width: 100%;
+  }
+
+  .nt-tab {
+    flex: 1;
+  }
+
+  .nt-order {
+    display: none;
+  }
+
+  .nt-item {
+    grid-template-columns: 8px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .nt-icon {
+    display: none;
+  }
+
+  .nt-side {
+    grid-column: 2;
+  }
+}
+
+.nt-foot svg,
+.nt-alert svg {
+  flex-shrink: 0;
+}

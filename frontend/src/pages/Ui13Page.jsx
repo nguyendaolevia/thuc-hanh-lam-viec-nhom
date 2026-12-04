@@ -109,7 +109,7 @@ export function Ui13Page() {
         <form className="st-filters" noValidate onSubmit={apply}>
           <div className="apt-field">
             <label htmlFor="st-from">Từ ngày</label>
-            <input id="st-from" type="date" className="apt-input" value={form.fromDate} max={form.toDate || undefined}
+            <input id="st-from" type="date" className="apt-input" value={form.fromDate}
               aria-invalid={Boolean(errors.fromDate)}
               onChange={(e) => { setForm({ ...form, fromDate: e.target.value }); setErrors({ ...errors, fromDate: undefined }); }} />
             {errors.fromDate && <p className="apt-error">{errors.fromDate}</p>}

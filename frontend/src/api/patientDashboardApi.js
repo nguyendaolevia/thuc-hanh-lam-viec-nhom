@@ -78,11 +78,23 @@ export function isPlanRunningToday(plan, today = todayIso()) {
   );
 }
 
+/** Thứ tự sắp xếp việc chăm sóc trong ngày: giờ cụ thể HH:mm trước, sau đó theo buổi. */
+function scheduleSortKey(schedule) {
+  const clock = firstClock(schedule);
+  if (clock) return `0_${clock}`;
+  const s = String(schedule || "").toLowerCase();
+  if (s.includes("sáng")) return "1_07:00";
+  if (s.includes("trưa")) return "1_12:00";
+  if (s.includes("chiều")) return "1_15:00";
+  if (s.includes("tối")) return "1_20:00";
+  return "2_23:59";
+}
+
 async function loadRealOverview() {
   // TC-2.1-13: mở Tổng quan thì tạo ngay lời nhắc lịch trong 24 giờ (máy chủ bỏ qua bản trùng).
   await requestApi("/me/reminders/sync", { method: "POST", body: JSON.stringify({}) }).catch(() => null);
   const today = todayIso();
-  const [me, dashboard, plans, support, unread] = await Promise.all([
+  const [meRes, dashRes, plansRes, supportRes, unreadRes] = await Promise.allSettled([
     requestApi("/me/patient"),
     requestApi("/dashboard/patient"),
     requestApi("/care-plans?limit=50"),
@@ -90,12 +102,23 @@ async function loadRealOverview() {
     requestApi("/me/notifications?status=UNREAD&page=1&limit=3"),
   ]);
 
+  if (meRes.status === "rejected" && dashRes.status === "rejected") {
+    throw meRes.reason || dashRes.reason;
+  }
+
+  const me = meRes.status === "fulfilled" ? meRes.value : null;
+  const dashboard = dashRes.status === "fulfilled" ? dashRes.value : null;
+  const plans = plansRes.status === "fulfilled" ? plansRes.value : null;
+  const support = supportRes.status === "fulfilled" ? supportRes.value : null;
+  const unread = unreadRes.status === "fulfilled" ? unreadRes.value : null;
+  const partialErrors = [meRes, dashRes, plansRes, supportRes, unreadRes].filter((r) => r.status === "rejected");
+
   const next = (dashboard?.upcomingAppointments || [])[0] || null;
   const upcomingAppointment = next && {
     id: next.appointmentId,
     under24h: new Date(next.startAt).getTime() - Date.now() < DAY_MS,
     timeLabel: `${viTime(next.startAt)} · ${viWeekdayDate(instantToIsoDate(next.startAt))}`,
-    location: [next.location, me?.departmentName].filter(Boolean).join(" · "),
+    location: [next.location, next.departmentName || me?.departmentName].filter(Boolean).join(" · "),
     doctorName: next.doctorName || "",
     prepNote: next.preparationNote ? `Trước khi đến: ${next.preparationNote}` : "",
   };
@@ -103,30 +126,39 @@ async function loadRealOverview() {
   let carePlanToday = null;
   const running = (plans?.items || []).find((p) => isPlanRunningToday(p, today));
   if (running) {
-    const [plan, progress] = await Promise.all([
-      requestApi(`/care-plans/${encodeURIComponent(running.planId)}`),
-      requestApi(`/care-plans/${encodeURIComponent(running.planId)}/progress?fromDate=${today}&toDate=${today}`),
-    ]);
-    const doneIds = new Set(
-      (progress?.executions || []).filter((e) => e.status === "DONE").map((e) => String(e.itemId))
-    );
-    const items = (plan?.items || []).map((it) => ({
-      id: it.itemId,
-      time: firstClock(it.schedule),
-      title: it.title,
-      note: ["Bác sĩ chỉ định", it.description].filter(Boolean).join(" · "),
-      selfRecorded: doneIds.has(String(it.itemId)),
-      done: doneIds.has(String(it.itemId)),
-    }));
-    carePlanToday = {
-      planId: plan.planId,
-      title: plan.title,
-      version: plan.versionNo,
-      doctorName: plan.publishedByName || plan.createdByName || "",
-      completedCount: items.filter((it) => it.done).length,
-      totalCount: items.length,
-      items,
-    };
+    try {
+      const [plan, progress] = await Promise.all([
+        requestApi(`/care-plans/${encodeURIComponent(running.planId)}`),
+        requestApi(`/care-plans/${encodeURIComponent(running.planId)}/progress?fromDate=${today}&toDate=${today}`),
+      ]);
+      const doneIds = new Set(
+        (progress?.executions || []).filter((e) => e.status === "DONE").map((e) => String(e.itemId))
+      );
+      const items = (plan?.items || [])
+        .map((it, idx) => ({
+          id: it.itemId,
+          time: firstClock(it.schedule) || it.schedule || "Trong ngày",
+          _sort: scheduleSortKey(it.schedule),
+          _idx: idx,
+          title: it.title,
+          note: ["Bác sĩ chỉ định", it.description].filter(Boolean).join(" · "),
+          selfRecorded: doneIds.has(String(it.itemId)),
+          done: doneIds.has(String(it.itemId)),
+        }))
+        .sort((a, b) => a._sort.localeCompare(b._sort) || a._idx - b._idx)
+        .map(({ _sort, _idx, ...rest }) => rest);
+      carePlanToday = {
+        planId: plan.planId,
+        title: plan.title,
+        version: plan.versionNo,
+        doctorName: plan.publishedByName || plan.createdByName || "",
+        completedCount: items.filter((it) => it.done).length,
+        totalCount: items.length,
+        items,
+      };
+    } catch {
+      carePlanToday = null;
+    }
   }
 
   const requests = support?.items || [];
@@ -142,11 +174,13 @@ async function loadRealOverview() {
   return {
     patient: { code: me?.patientCode || "", fullName: me?.fullName || "" },
     dateLabel: viWeekdayDate(today),
+    updatedAtLabel: viTime(new Date().toISOString()),
+    partialWarning: partialErrors.length > 0 ? "Một số mục chưa tải đủ dữ liệu, bạn có thể nhấn Làm mới." : "",
     upcomingAppointment,
     carePlanToday,
     supportSummary: {
-      waitingCount: requests.filter((r) => r.status === "PENDING").length,
-      inProgressCount: requests.filter((r) => r.status === "IN_PROGRESS").length,
+      waitingCount: support?.counts?.pending ?? requests.filter((r) => r.status === "PENDING").length,
+      inProgressCount: support?.counts?.inProgress ?? requests.filter((r) => r.status === "IN_PROGRESS").length,
       latestReply: latest && {
         code: `#${latest.request.code}`,
         title: latest.message.kind === "INFO_REQUEST" ? "Cần bổ sung thông tin" : "Có phản hồi mới",
@@ -171,6 +205,6 @@ export const patientDashboardApi = {
       return loadRealOverview();
     }
     await delay(250);
-    return structuredClone(mockPatientOverview);
+    return { ...structuredClone(mockPatientOverview), updatedAtLabel: viTime(new Date().toISOString()) };
   },
 };

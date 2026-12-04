@@ -67,21 +67,23 @@ function Box({ tone, icon, title, children, role }) {
   );
 }
 
-function LoginForm({ onLoginSuccess, notice }) {
+function LoginForm({ onLoginSuccess, notice, onClearNotice }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (submitting) return;
     setFailure("");
+    onClearNotice?.();
 
     const next = {};
     if (!username.trim()) next.username = "Vui lòng nhập tài khoản";
-    if (!password) next.password = "Vui lòng nhập mật khẩu";
+    if (!password.trim()) next.password = "Vui lòng nhập mật khẩu";
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -90,7 +92,10 @@ function LoginForm({ onLoginSuccess, notice }) {
       const result = await authApi.login({ username: username.trim(), password });
       await onLoginSuccess(result);
     } catch (err) {
-      setPassword("");
+      // Giữ mật khẩu khi lỗi mạng để người dùng thử lại dễ dàng; chỉ xóa khi sai thông tin/tài khoản bị khóa.
+      if (err?.status !== 0) {
+        setPassword("");
+      }
       setFailure(err?.message || "Không thể đăng nhập. Vui lòng thử lại.");
       setSubmitting(false);
     }
@@ -125,7 +130,11 @@ function LoginForm({ onLoginSuccess, notice }) {
             spellCheck={false}
             aria-invalid={errors.username ? "true" : undefined}
             aria-describedby={errors.username ? "login-username-msg" : undefined}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              if (errors.username) setErrors((prev) => ({ ...prev, username: undefined }));
+              if (failure) setFailure("");
+            }}
           />
           {errors.username && <p id="login-username-msg" className="lg-error">{errors.username}</p>}
         </div>
@@ -137,8 +146,24 @@ function LoginForm({ onLoginSuccess, notice }) {
           error={errors.password}
           disabled={submitting}
           autoComplete="current-password"
-          onChange={setPassword}
+          onChange={(val) => {
+            setPassword(val);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            if (failure) setFailure("");
+          }}
         />
+
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "-6px" }}>
+          <button
+            type="button"
+            className="lg-link"
+            style={{ fontSize: "13.5px" }}
+            aria-expanded={showForgotHelp}
+            onClick={() => setShowForgotHelp((v) => !v)}
+          >
+            Quên mật khẩu?
+          </button>
+        </div>
 
         <button type="submit" className="lg-submit" disabled={submitting}>
           <Icon name="arrowRight" size={18} />
@@ -146,9 +171,15 @@ function LoginForm({ onLoginSuccess, notice }) {
         </button>
       </form>
 
-      <Box tone="info" icon="info" title="Chưa có tài khoản hoặc quên mật khẩu?">
-        Vui lòng liên hệ quầy tiếp nhận hoặc gọi 1900 1234. Hệ thống không hỗ trợ tự đăng ký.
-      </Box>
+      {showForgotHelp ? (
+        <Box tone="info" icon="info" title="Hướng dẫn cấp lại mật khẩu" role="status">
+          Vui lòng liên hệ quầy tiếp nhận tại cơ sở y tế hoặc gọi Hotline 1900 1234 để được xác minh danh tính và cấp mật khẩu tạm mới.
+        </Box>
+      ) : (
+        <Box tone="info" icon="info" title="Chưa có tài khoản hoặc quên mật khẩu?">
+          Vui lòng liên hệ quầy tiếp nhận hoặc gọi 1900 1234. Hệ thống không hỗ trợ tự đăng ký.
+        </Box>
+      )}
     </>
   );
 }
@@ -159,7 +190,11 @@ function ChangePasswordForm({ username, onPasswordChanged, onSwitchAccount }) {
   const [failure, setFailure] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key) => (value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    if (errors[key]) setErrors((prev) => ({ ...prev, [key]: undefined }));
+    if (failure) setFailure("");
+  };
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -170,6 +205,9 @@ function ChangePasswordForm({ username, onPasswordChanged, onSwitchAccount }) {
     if (!form.currentPassword) next.currentPassword = "Vui lòng nhập mật khẩu hiện tại";
     if (!form.newPassword) next.newPassword = "Vui lòng nhập mật khẩu mới";
     else if (form.newPassword.length < 10) next.newPassword = "Mật khẩu mới cần tối thiểu 10 ký tự.";
+    else if (!/\p{L}/u.test(form.newPassword) || !/\d/.test(form.newPassword)) {
+      next.newPassword = "Mật khẩu mới cần có cả chữ và số.";
+    }
     if (!form.confirmPassword) next.confirmPassword = "Vui lòng nhập lại mật khẩu mới";
     else if (form.newPassword && form.confirmPassword !== form.newPassword) {
       next.confirmPassword = "Mật khẩu xác nhận chưa khớp.";
@@ -228,7 +266,7 @@ function ChangePasswordForm({ username, onPasswordChanged, onSwitchAccount }) {
           label="Mật khẩu mới"
           value={form.newPassword}
           error={errors.newPassword}
-          hint="Tối thiểu 10 ký tự."
+          hint="Tối thiểu 10 ký tự, có cả chữ và số."
           disabled={submitting}
           autoComplete="new-password"
           onChange={set("newPassword")}
@@ -334,7 +372,11 @@ export function Ui01LoginPage({
                 onSwitchAccount={onSwitchAccount}
               />
             ) : (
-              <LoginForm onLoginSuccess={onLoginSuccess} notice={notice} />
+              <LoginForm
+                onLoginSuccess={onLoginSuccess}
+                notice={notice}
+                onClearNotice={() => setChangedNotice(null)}
+              />
             )}
           </div>
         </main>

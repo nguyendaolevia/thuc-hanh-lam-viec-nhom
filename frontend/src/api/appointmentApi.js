@@ -32,6 +32,9 @@ export const formatShort = (iso) => {
   const get = (type) => parts.find((p) => p.type === type)?.value;
   return `${get("day")}/${get("month")} · ${formatTime(iso)}`;
 };
+/** Định dạng YYYY-MM-DD theo giờ Việt Nam từ ISO timestamp. */
+export const isoDateVN = (iso) =>
+  iso ? new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)) : "";
 /** Ngày hôm nay theo giờ Việt Nam, dạng YYYY-MM-DD (cho ô chọn ngày). */
 export const todayVN = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -135,9 +138,21 @@ const mockLog = (action, appt, reason = null) =>
 export const appointmentApi = {
   // ---- nhân viên (UI-10)
   async listDoctors() {
-    if (!USE_MOCK) return (await requestApi("/users?role=DOCTOR&limit=100")).items;
+    if (!USE_MOCK) return requestApi("/doctors");
     await delay(150);
     return mock.doctors.map(({ id, fullName }) => ({ id, fullName }));
+  },
+
+  async listSlots({ doctorId = "", date = "", available = true } = {}) {
+    if (!USE_MOCK) return requestApi(`/slots${qs({ doctorId, date, available: available ? "true" : "false" })}`);
+    await delay(150);
+    const now = new Date();
+    return mock.slots
+      .filter((s) => (!doctorId || String(s.doctorId) === String(doctorId))
+        && (!date || isoDateVN(s.startAt) === date)
+        && (!available || (s.isOpen && new Date(s.startAt) > now && !mock.taken(s.id))))
+      .sort((a, b) => a.startAt.localeCompare(b.startAt))
+      .map((s) => ({ ...s, taken: mock.taken(s.id) }));
   },
 
   async listAppointments({ date = "", doctorId = "", status = "", page = 1, limit = 20 } = {}) {
@@ -146,7 +161,7 @@ export const appointmentApi = {
     const items = mock.appointments
       .filter((a) => (!date || formatDate(a.startAt) === date.split("-").reverse().join("/"))
         && (!doctorId || a.doctorId === doctorId) && (!status || a.status === status))
-      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+      .sort((a, b) => b.startAt.localeCompare(a.startAt));
     return { items: items.slice((page - 1) * limit, page * limit), total: items.length };
   },
 
@@ -159,11 +174,18 @@ export const appointmentApi = {
       errors.date = "Vui lòng nhập đủ thông tin bắt buộc";
     }
     if (Object.keys(errors).length) throw mockError(400, "VALIDATION_ERROR", "Vui lòng nhập đủ thông tin bắt buộc", errors);
-    if (body.startTime >= body.endTime) throw mockError(400, "VALIDATION_ERROR", "Giờ kết thúc phải sau giờ bắt đầu", { endTime: "Giờ kết thúc phải sau giờ bắt đầu" });
-    const doctor = mock.doctors.find((d) => d.id === body.doctorId) || mock.doctors[0];
-    const startAt = new Date(`${body.date}T${body.startTime}:00+07:00`).toISOString();
-    const slot = { id: mock.nextId(), doctorId: doctor.id, doctorName: doctor.fullName, startAt, endAt: new Date(`${body.date}T${body.endTime}:00+07:00`).toISOString(), location: body.location, isOpen: true };
-    mock.slots.push(slot);
+    let slot;
+    if (body.slotId) {
+      slot = mock.slots.find((s) => String(s.id) === String(body.slotId));
+      if (!slot) throw mockError(400, "VALIDATION_ERROR", "Khung giờ không tồn tại", { slotId: "Khung giờ không tồn tại" });
+      if (mock.taken(slot.id)) throw mockError(409, "SLOT_TAKEN", "Khung giờ đã có người đặt");
+    } else {
+      if (body.startTime >= body.endTime) throw mockError(400, "VALIDATION_ERROR", "Giờ kết thúc phải sau giờ bắt đầu", { endTime: "Giờ kết thúc phải sau giờ bắt đầu" });
+      const doctor = mock.doctors.find((d) => d.id === body.doctorId) || mock.doctors[0];
+      const startAt = new Date(`${body.date}T${body.startTime}:00+07:00`).toISOString();
+      slot = { id: mock.nextId(), doctorId: doctor.id, doctorName: doctor.fullName, startAt, endAt: new Date(`${body.date}T${body.endTime}:00+07:00`).toISOString(), location: body.location, isOpen: true };
+      mock.slots.push(slot);
+    }
     const patient = { id: body.patientId, code: `BN-${body.patientId}`, name: body.patientLabel || "Bệnh nhân mới" };
     const a = { id: mock.nextId(), patientId: patient.id, patientCode: patient.code, patientName: patient.name, slotId: slot.id, doctorId: slot.doctorId, doctorName: slot.doctorName, departmentName: "Khoa Tim mạch", startAt: slot.startAt, endAt: slot.endAt, location: slot.location, status: "CONFIRMED", statusReason: null, preparationNote: body.preparationNote || null, statusChangedAt: null, statusChangedByName: null, previousAppointmentId: null, replacedById: null };
     mock.appointments.push(a);
@@ -176,7 +198,12 @@ export const appointmentApi = {
     await delay();
     if (!body.doctorId || !body.date) throw mockError(400, "VALIDATION_ERROR", "Vui lòng nhập đủ thông tin bắt buộc", { doctorId: !body.doctorId ? "Vui lòng chọn bác sĩ" : undefined, date: !body.date ? "Vui lòng chọn ngày khám" : undefined });
     if (body.startTime >= body.endTime) throw mockError(400, "VALIDATION_ERROR", "Giờ kết thúc phải sau giờ bắt đầu", { endTime: "Giờ kết thúc phải sau giờ bắt đầu" });
-    return { id: mock.nextId(), ...body };
+    const doctor = mock.doctors.find((d) => d.id === body.doctorId) || mock.doctors[0];
+    const startAt = new Date(`${body.date}T${body.startTime}:00+07:00`).toISOString();
+    const endAt = new Date(`${body.date}T${body.endTime}:00+07:00`).toISOString();
+    const slot = { id: mock.nextId(), doctorId: doctor.id, doctorName: doctor.fullName, startAt, endAt, location: body.location, isOpen: true, taken: false };
+    mock.slots.push(slot);
+    return slot;
   },
 
   async updateStatus(id, { status, reason }) {
@@ -238,7 +265,8 @@ export const appointmentApi = {
       .sort((a, b) => b.startAt.localeCompare(a.startAt))
       .map((a) => {
         const reqs = mock.requests.filter((r) => r.appointmentId === a.id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
-        return { ...a, latestRequest: reqs[0] ? mock.toRequest(reqs[0]) : null };
+        const mapped = reqs.map(mock.toRequest);
+        return { ...a, latestRequest: mapped[0] || null, rescheduleRequests: mapped };
       });
   },
 

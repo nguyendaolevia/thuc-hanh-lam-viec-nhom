@@ -1,5 +1,6 @@
 // UI-05 · Lịch tái khám và đề nghị đổi lịch (bệnh nhân). Thiết kế: Figma "UI-05 · Lịch tái khám và đề nghị đổi lịch".
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   appointmentApi,
   APPOINTMENT_STATUS,
@@ -32,9 +33,12 @@ function blockedReason(appt) {
 }
 
 export function Ui05Page() {
+  const [searchParams] = useSearchParams();
+  const queryApptId = searchParams.get("appointmentId") || "";
   const [data, setData] = useState({ status: "loading", items: [], error: "" });
   const [selectedId, setSelectedId] = useState("");
   const [slots, setSlots] = useState({ status: "idle", items: [] });
+  const [slotsTick, setSlotsTick] = useState(0);
   const [desiredSlotId, setDesiredSlotId] = useState("");
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState({});
@@ -47,6 +51,9 @@ export function Ui05Page() {
       const items = await appointmentApi.myAppointments();
       setData({ status: items.length ? "ready" : "empty", items, error: "" });
       setSelectedId((cur) => {
+        if (queryApptId && items.some((a) => String(a.id) === String(queryApptId))) {
+          return String(queryApptId);
+        }
         if (items.some((a) => a.id === cur)) return cur;
         const upcoming = items
           .filter((a) => a.status === "CONFIRMED")
@@ -56,17 +63,24 @@ export function Ui05Page() {
     } catch (e) {
       setData({ status: "error", items: [], error: e.message });
     }
-  }, []);
+  }, [queryApptId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (queryApptId && data.items.some((a) => String(a.id) === String(queryApptId))) {
+      setSelectedId(String(queryApptId));
+    }
+  }, [queryApptId, data.items]);
 
   const selected = data.items.find((a) => a.id === selectedId);
   const blocked = blockedReason(selected);
 
   useEffect(() => {
     setDesiredSlotId("");
+    setReason("");
     setErrors({});
     if (!selected || blockedReason(selected)) {
       setSlots({ status: "idle", items: [] });
@@ -82,20 +96,29 @@ export function Ui05Page() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selected?.latestRequest?.status, selected?.status]);
+  }, [selectedId, selected?.latestRequest?.status, selected?.status, slotsTick]);
 
-  // Kết quả đề nghị đã xử lý, mới nhất trước
-  const results = useMemo(
-    () =>
-      data.items
-        .map((a) => a.latestRequest)
-        .filter((r) => r && r.status !== "PENDING")
-        .sort((a, b) => (b.decidedAt || "").localeCompare(a.decidedAt || "")),
-    [data.items],
-  );
+  // Kết quả đề nghị đã xử lý, mới nhất trước (giữ cả các lần từ chối trước đó theo TC-E-02)
+  const results = useMemo(() => {
+    const seen = new Map();
+    for (const a of data.items) {
+      const list = Array.isArray(a.rescheduleRequests) && a.rescheduleRequests.length > 0
+        ? a.rescheduleRequests
+        : a.latestRequest
+          ? [a.latestRequest]
+          : [];
+      for (const r of list) {
+        if (r && r.status !== "PENDING" && !seen.has(r.id)) {
+          seen.set(r.id, r);
+        }
+      }
+    }
+    return [...seen.values()].sort((a, b) => (b.decidedAt || "").localeCompare(a.decidedAt || ""));
+  }, [data.items]);
 
   const submit = async (e) => {
     e.preventDefault();
+    if (sending) return;
     const errs = {};
     if (!desiredSlotId) errs.desiredSlotId = "Vui lòng chọn khung giờ mong muốn";
     if (!reason.trim()) errs.reason = "Vui lòng nhập lý do đổi lịch";
@@ -175,8 +198,8 @@ export function Ui05Page() {
                           className={`is-clickable ${isSel ? "is-selected" : ""} ${a.status === "REPLACED" || a.status === "CANCELLED" ? "is-muted" : ""}`}
                           aria-selected={isSel}
                           tabIndex={0}
-                          onClick={() => setSelectedId(a.id)}
-                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(a.id))}
+                          onClick={() => { setSelectedId(a.id); setFlash(null); }}
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(a.id), setFlash(null))}
                         >
                           <td>
                             <span className="apt-cell-main">{formatDate(a.startAt)}</span>
@@ -266,9 +289,9 @@ export function Ui05Page() {
             <form className="apt-form" noValidate onSubmit={submit}>
               {selected && (
                 <div className="apt-box">
-                  <span className="apt-box__label">Lịch đang chọn</span>
+                  <span className="apt-box__label">Lịch hiện tại</span>
                   <span className="apt-box__value">
-                    {formatDate(selected.startAt)} · {formatTime(selected.startAt)} · {selected.doctorName}
+                    {formatTime(selected.startAt)} · {formatDate(selected.startAt)} · {selected.doctorName}
                   </span>
                 </div>
               )}
@@ -294,7 +317,14 @@ export function Ui05Page() {
                       </option>
                       {slots.items.map((s) => <option key={s.id} value={s.id}>{slotLabel(s)}</option>)}
                     </select>
-                    {errors.desiredSlotId ? <p className="apt-error">{errors.desiredSlotId}</p>
+                    {slots.status === "error" ? (
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                        <p className="apt-error" style={{ margin: 0 }}>Không tải được danh sách khung trống.</p>
+                        <button type="button" className="apt-link" onClick={() => setSlotsTick((n) => n + 1)}>
+                          Thử lại
+                        </button>
+                      </div>
+                    ) : errors.desiredSlotId ? <p className="apt-error">{errors.desiredSlotId}</p>
                       : <p className="apt-hint">Chỉ hiện khung còn trống trong tương lai của bác sĩ phụ trách.</p>}
                   </div>
                   <div className="apt-field">

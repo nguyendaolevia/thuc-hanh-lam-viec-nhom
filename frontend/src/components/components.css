@@ -60,10 +60,16 @@
   padding: 0 var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-btn);
-  background-color: var(--bg);
+  background-color: #fff;
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--fs-body);
+}
+
+.ui-field__input:disabled,
+.ui-field__input[readonly] {
+  background-color: var(--bg);
+  color: var(--muted);
 }
 
 .ui-field__input:focus {

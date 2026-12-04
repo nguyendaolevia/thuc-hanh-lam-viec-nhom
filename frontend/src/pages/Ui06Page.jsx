@@ -1,5 +1,6 @@
 ﻿// UI-06 · Gửi và theo dõi yêu cầu hỗ trợ (bệnh nhân). Thiết kế: Figma "UI-06 · Yêu cầu hỗ trợ".
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   appointmentApi,
   formatDate,
@@ -18,7 +19,8 @@ import "./support.css";
 
 const MAX_CONTENT = 2000;
 
-const apptLabel = (a) => `${formatDate(a.startAt)} · ${formatTime(a.startAt)}${a.location ? ` · ${a.location}` : ""}`;
+const apptLabel = (a) =>
+  `${formatDate(a.startAt)} · ${formatTime(a.startAt)}${a.location ? ` · ${a.location}` : ""}${a.status === "COMPLETED" ? " (Đã hoàn tất)" : ""}`;
 
 export function EmergencyAlert() {
   return (
@@ -34,6 +36,8 @@ export function EmergencyAlert() {
 }
 
 export function Ui06Page() {
+  const [searchParams] = useSearchParams();
+  const queryRequestId = searchParams.get("requestId") || "";
   const [data, setData] = useState({ status: "loading", items: [], error: "" });
   const [selectedId, setSelectedId] = useState("");
   const [appointments, setAppointments] = useState([]);
@@ -57,27 +61,33 @@ export function Ui06Page() {
       const items = res?.items || [];
       setData({ status: items.length ? "ready" : "empty", items, error: "" });
       setSelectedId((cur) => {
-        const want = preferId || cur;
-        return items.some((r) => r.id === want) ? want : items[0]?.id || "";
+        const want = preferId || queryRequestId || cur;
+        return items.some((r) => String(r.id) === String(want)) ? String(want) : items[0]?.id || "";
       });
     } catch (err) {
       setData({ status: "error", items: [], error: err?.message || "Không tải được yêu cầu hỗ trợ." });
     }
-  }, []);
+  }, [queryRequestId]);
 
   useEffect(() => {
-    load();
+    load(queryRequestId);
     appointmentApi
       .myAppointments()
-      .then((list) => setAppointments((list || []).filter((a) => a.status === "CONFIRMED")))
+      .then((list) => setAppointments((list || []).filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED")))
       .catch(() => setAppointments([]));
-  }, [load]);
+  }, [load, queryRequestId]);
+
+  useEffect(() => {
+    setSupplement("");
+    setSupError("");
+  }, [selectedId]);
 
   const selected = data.items.find((r) => r.id === selectedId) || null;
   const resolved = selected?.status === "RESOLVED";
 
   async function submit(e) {
     e.preventDefault();
+    if (sending) return;
     setFlash(null);
     const next = {};
     if (!type) next.type = "Vui lòng chọn loại yêu cầu";
@@ -103,7 +113,7 @@ export function Ui06Page() {
   }
 
   async function sendSupplement() {
-    if (!selected) return;
+    if (!selected || supSending) return;
     if (!supplement.trim()) {
       setSupError("Vui lòng nhập nội dung bổ sung");
       return;
@@ -180,8 +190,8 @@ export function Ui06Page() {
                           className={`is-clickable ${isSel ? "is-selected" : ""}`}
                           aria-selected={isSel}
                           tabIndex={0}
-                          onClick={() => setSelectedId(r.id)}
-                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(r.id))}
+                          onClick={() => { setSelectedId(r.id); setFlash(null); }}
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(r.id), setFlash(null))}
                         >
                           <td><span className="apt-cell-main">#{r.code}</span></td>
                           <td>{SUPPORT_TYPE[r.type] || r.type}</td>
@@ -299,7 +309,7 @@ export function Ui06Page() {
                 aria-invalid={Boolean(errors.appointmentId)}
                 onChange={(e) => { setAppointmentId(e.target.value); setErrors({ ...errors, appointmentId: undefined }); }}
               >
-                <option value="">{appointments.length ? "Không gắn lịch" : "Bạn chưa có lịch đã xác nhận"}</option>
+                <option value="">{appointments.length ? "Không gắn lịch" : "Bạn chưa có lịch khám phù hợp"}</option>
                 {appointments.map((a) => <option key={a.id} value={a.id}>{apptLabel(a)}</option>)}
               </select>
               {errors.appointmentId && <p className="apt-error">{errors.appointmentId}</p>}
