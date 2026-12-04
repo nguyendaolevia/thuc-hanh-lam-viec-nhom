@@ -1,293 +1,337 @@
-﻿import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { supportApi } from "../api";
-import { Button } from "../components/Button";
-import { Input } from "../components/Input";
+﻿// UI-06 · Gửi và theo dõi yêu cầu hỗ trợ (bệnh nhân). Thiết kế: Figma "UI-06 · Yêu cầu hỗ trợ".
+import { useCallback, useEffect, useState } from "react";
+import {
+  appointmentApi,
+  formatDate,
+  formatShort,
+  formatTime,
+  supportApi,
+  SUPPORT_STATUS,
+  SUPPORT_TYPE,
+  ROLE_LABEL,
+} from "../api";
 import { StateBlock } from "../components/StateBlock";
 import { StatusBadge } from "../components/StatusBadge";
-import { Table } from "../components/Table";
+import { Icon } from "./aptIcons";
+import "./appointments.css";
+import "./support.css";
 
-const RESOLVED_STATUSES = new Set(["RESOLVED", "COMPLETED", "DONE"]);
+const MAX_CONTENT = 2000;
 
-export const Ui06Page = () => {
-  const navigate = useNavigate();
+const apptLabel = (a) => `${formatDate(a.startAt)} · ${formatTime(a.startAt)}${a.location ? ` · ${a.location}` : ""}`;
 
-  const [requests, setRequests] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-
-  // Form gửi yêu cầu hỗ trợ (có gắn lịch liên quan)
-  const [appointmentId, setAppointmentId] = useState("");
-  const [category, setCategory] = useState("MEDICAL");
-  const [subject, setSubject] = useState("");
-  const [content, setContent] = useState("");
-
-  // Form gửi bổ sung cho yêu cầu đang chọn
-  const [supplementText, setSupplementText] = useState("");
-
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
-
-  const selectedRequest =
-    requests.find((r) => String(r.id) === String(selectedId)) ||
-    requests[0] ||
-    null;
-
-  const isResolved = RESOLVED_STATUSES.has(
-    String(selectedRequest?.status || "").toUpperCase()
+export function EmergencyAlert() {
+  return (
+    <div className="sup-alert" role="alert">
+      <Icon name="alert" size={20} />
+      <div>
+        <strong>Đây không phải kênh cấp cứu</strong>
+        Khi có dấu hiệu nguy hiểm như đau ngực, khó thở, ngất, hãy gọi 115 hoặc đến cơ sở y tế gần nhất.
+        Yêu cầu không được phản hồi ngay lập tức.
+      </div>
+    </div>
   );
+}
 
-  async function loadRequests(preferredId = selectedId) {
-    setLoading(true);
-    setError("");
+export function Ui06Page() {
+  const [data, setData] = useState({ status: "loading", items: [], error: "" });
+  const [selectedId, setSelectedId] = useState("");
+  const [appointments, setAppointments] = useState([]);
+
+  const [type, setType] = useState("");
+  const [appointmentId, setAppointmentId] = useState("");
+  const [content, setContent] = useState("");
+  const [errors, setErrors] = useState({});
+  const [sending, setSending] = useState(false);
+
+  const [supplement, setSupplement] = useState("");
+  const [supError, setSupError] = useState("");
+  const [supSending, setSupSending] = useState(false);
+
+  const [flash, setFlash] = useState(null);
+
+  const load = useCallback(async (preferId) => {
+    setData((d) => ({ ...d, status: d.items.length ? d.status : "loading", error: "" }));
     try {
-      const data = await supportApi.listSupportRequests();
-      const list = Array.isArray(data) ? data : data?.items || [];
-      setRequests(list);
-
-      if (list.length === 0) {
-        setSelectedId(null);
-      } else if (
-        preferredId != null &&
-        list.some((r) => String(r.id) === String(preferredId))
-      ) {
-        setSelectedId(preferredId);
-      } else {
-        setSelectedId(list[0].id);
-      }
+      const res = await supportApi.listSupportRequests({ limit: 50 });
+      const items = res?.items || [];
+      setData({ status: items.length ? "ready" : "empty", items, error: "" });
+      setSelectedId((cur) => {
+        const want = preferId || cur;
+        return items.some((r) => r.id === want) ? want : items[0]?.id || "";
+      });
     } catch (err) {
-      setError(err?.message || "Không tải được danh sách yêu cầu hỗ trợ.");
-    } finally {
-      setLoading(false);
+      setData({ status: "error", items: [], error: err?.message || "Không tải được yêu cầu hỗ trợ." });
     }
-  }
-
-  useEffect(() => {
-    loadRequests();
   }, []);
 
-  async function handleCreateRequest(e) {
+  useEffect(() => {
+    load();
+    appointmentApi
+      .myAppointments()
+      .then((list) => setAppointments((list || []).filter((a) => a.status === "CONFIRMED")))
+      .catch(() => setAppointments([]));
+  }, [load]);
+
+  const selected = data.items.find((r) => r.id === selectedId) || null;
+  const resolved = selected?.status === "RESOLVED";
+
+  async function submit(e) {
     e.preventDefault();
-    setSuccessMsg("");
+    setFlash(null);
+    const next = {};
+    if (!type) next.type = "Vui lòng chọn loại yêu cầu";
+    if (!content.trim()) next.content = "Vui lòng nhập nội dung yêu cầu";
+    setErrors(next);
+    if (Object.keys(next).length) return;
 
-    if (!String(appointmentId).trim() || !String(content).trim()) {
-      setError("Vui lòng nhập mã lịch liên quan và nội dung yêu cầu hỗ trợ.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError("");
+    setSending(true);
     try {
-      const created = await supportApi.createSupportRequest({
-        appointmentId: String(appointmentId).trim(),
-        category,
-        subject: String(subject).trim() || "Yêu cầu hỗ trợ",
-        content: String(content).trim(),
-      });
+      const created = await supportApi.createSupportRequest({ type, content: content.trim(), appointmentId: appointmentId || null });
+      setType("");
       setAppointmentId("");
-      setSubject("");
       setContent("");
-      setSuccessMsg("Đã gửi yêu cầu hỗ trợ thành công.");
-      await loadRequests(created?.id ?? selectedId);
+      setFlash({ tone: "ok", text: `Đã gửi yêu cầu #${created.code || created.id}. Trạng thái: Chờ tiếp nhận.` });
+      await load(created.id);
     } catch (err) {
-      // Giữ nguyên dữ liệu đang nhập để người dùng không bị mất
-      setError(err?.message || "Gửi yêu cầu hỗ trợ thất bại.");
+      // Giữ nguyên nội dung đang soạn để gửi lại.
+      if (err?.fieldErrors && Object.keys(err.fieldErrors).length) setErrors(err.fieldErrors);
+      setFlash({ tone: "error", text: err?.message || "Gửi yêu cầu không thành công. Nội dung đang soạn vẫn được giữ lại." });
     } finally {
-      setSubmitting(false);
+      setSending(false);
     }
   }
 
-  async function handleSendSupplement(e) {
-    e.preventDefault();
-    setSuccessMsg("");
-
-    if (!selectedRequest) {
-      setError("Vui lòng chọn một yêu cầu hỗ trợ để gửi bổ sung.");
+  async function sendSupplement() {
+    if (!selected) return;
+    if (!supplement.trim()) {
+      setSupError("Vui lòng nhập nội dung bổ sung");
       return;
     }
-    if (isResolved) {
-      setError("Yêu cầu đã xử lý, không thể gửi bổ sung.");
-      return;
-    }
-    if (!String(supplementText).trim()) {
-      setError("Vui lòng nhập nội dung bổ sung.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError("");
+    setSupSending(true);
+    setSupError("");
     try {
-      await supportApi.addSupplement(selectedRequest.id, {
-        content: String(supplementText).trim(),
-      });
-      setSupplementText("");
-      setSuccessMsg("Đã gửi bổ sung cho yêu cầu hỗ trợ.");
-      await loadRequests(selectedRequest.id);
+      await supportApi.addSupplement(selected.id, { content: supplement.trim() });
+      setSupplement("");
+      setFlash({ tone: "ok", text: "Đã gửi thông tin bổ sung." });
+      await load(selected.id);
     } catch (err) {
-      // Giữ nguyên supplementText để người dùng sửa lại hoặc thử gửi lại
-      setError(err?.message || "Gửi bổ sung thất bại.");
+      setSupError(err?.fieldErrors?.content || err?.message || "Gửi bổ sung không thành công.");
     } finally {
-      setSubmitting(false);
+      setSupSending(false);
     }
   }
 
-  const tableRows = requests.map((r) => ({
-    id: r.id,
-    appointmentId: r.appointmentId || "-",
-    subject: r.subject || "Yêu cầu hỗ trợ",
-    status: <StatusBadge status={r.status} />,
-    createdAt: r.createdAt || "-",
-  }));
+  const relatedLabel = (r) => (r.appointment?.startAt ? `Lịch liên quan ${formatDate(r.appointment.startAt)} ${formatTime(r.appointment.startAt)}` : "Không gắn lịch");
 
   return (
-    <section className="w-full max-w-full overflow-x-hidden space-y-4 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold break-words">
-          UI-06 Gửi và theo dõi yêu cầu hỗ trợ
-        </h1>
-        <Button
-          type="button"
-          disabled={submitting}
-          onClick={() => navigate(-1)}
-        >
-          Quay lại
-        </Button>
+    <div className="apt-page">
+      <div className="apt-head">
+        <div>
+          <h1>Yêu cầu hỗ trợ</h1>
+          <p>Gửi câu hỏi hành chính, chăm sóc hoặc nhu cầu hỗ trợ khi ở xa. Nhân viên và bác sĩ sẽ phản hồi tại đây.</p>
+        </div>
       </div>
 
-      {error && <StateBlock type="error" message={error} />}
-      {successMsg && (
-        <div role="status" className="text-sm break-words">
-          {successMsg}
+      <EmergencyAlert />
+
+      {flash && (
+        <div className={`apt-flash ${flash.tone === "error" ? "apt-flash--error" : ""}`} role="status">
+          {flash.text}
         </div>
       )}
 
-      {/* Tạo yêu cầu hỗ trợ mới có gắn lịch liên quan */}
-      <form onSubmit={handleCreateRequest} className="space-y-2 border rounded p-3">
-        <h2 className="text-base font-medium">Gửi yêu cầu hỗ trợ mới</h2>
-        <Input
-          placeholder="Mã lịch liên quan (appointmentId)"
-          value={appointmentId}
-          disabled={submitting}
-          onChange={(e) => setAppointmentId(e.target.value)}
-        />
-        <div className="space-y-1">
-          <label htmlFor="ui06-category" className="text-sm block">
-            Loại yêu cầu
-          </label>
-          <select
-            id="ui06-category"
-            className="w-full border rounded p-2 text-sm bg-transparent"
-            value={category}
-            disabled={submitting}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="MEDICAL">Chuyên môn / Khám chữa bệnh</option>
-            <option value="ADMINISTRATIVE">Hành chính / Lịch hẹn</option>
-            <option value="OTHER">Khác</option>
-          </select>
-        </div>
-        <Input
-          placeholder="Tiêu đề yêu cầu hỗ trợ"
-          value={subject}
-          disabled={submitting}
-          onChange={(e) => setSubject(e.target.value)}
-        />
-        <Input
-          placeholder="Nội dung chi tiết cần hỗ trợ"
-          value={content}
-          disabled={submitting}
-          onChange={(e) => setContent(e.target.value)}
-        />
-        <Button type="submit" disabled={submitting}>
-          {submitting ? "Đang gửi..." : "Gửi yêu cầu"}
-        </Button>
-      </form>
+      <div className="apt-grid">
+        <div className="apt-col">
+          {/* (1) Yêu cầu của tôi */}
+          <section className="apt-card" aria-labelledby="mine-title">
+            <div className="apt-card__head">
+              <div>
+                <h2 id="mine-title" className="apt-card__title">Yêu cầu của tôi</h2>
+                <p className="apt-card__sub">
+                  {data.status === "ready" ? `${data.items.length} yêu cầu · ` : ""}chỉ hiển thị yêu cầu của bạn
+                </p>
+              </div>
+            </div>
+            <StateBlock
+              status={data.status}
+              emptyTitle="Bạn chưa có yêu cầu hỗ trợ nào"
+              emptyDescription="Dùng khung “Gửi yêu cầu mới” bên cạnh để đặt câu hỏi cho nhân viên và bác sĩ."
+              errorMessage={data.error}
+              onRetry={() => load()}
+            >
+              <div className="apt-table-wrap">
+                <table className="apt-table">
+                  <thead>
+                    <tr>
+                      <th>Mã</th>
+                      <th>Loại</th>
+                      <th>Thời gian gửi</th>
+                      <th>Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((r) => {
+                      const st = SUPPORT_STATUS[r.status] || { label: r.status, tone: "neutral" };
+                      const isSel = r.id === selectedId;
+                      return (
+                        <tr
+                          key={r.id}
+                          className={`is-clickable ${isSel ? "is-selected" : ""}`}
+                          aria-selected={isSel}
+                          tabIndex={0}
+                          onClick={() => setSelectedId(r.id)}
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(r.id))}
+                        >
+                          <td><span className="apt-cell-main">#{r.code}</span></td>
+                          <td>{SUPPORT_TYPE[r.type] || r.type}</td>
+                          <td>{formatDate(r.createdAt)} · {formatTime(r.createdAt)}</td>
+                          <td><StatusBadge label={st.label} tone={st.tone} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </StateBlock>
+          </section>
 
-      {/* Danh sách yêu cầu hỗ trợ */}
-      <div className="space-y-2 border rounded p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-medium">Danh sách yêu cầu hỗ trợ</h2>
-          <Button
-            type="button"
-            disabled={loading || submitting}
-            onClick={() => loadRequests(selectedId)}
-          >
-            {loading ? "Đang tải..." : "Tải lại"}
-          </Button>
-        </div>
+          {/* (4) Trao đổi */}
+          {selected && (
+            <section className="apt-card" aria-labelledby="thread-title">
+              <div className="apt-card__head">
+                <div>
+                  <h2 id="thread-title" className="apt-card__title">Trao đổi · #{selected.code}</h2>
+                  <p className="apt-card__sub">{SUPPORT_TYPE[selected.type] || selected.type} · {relatedLabel(selected)}</p>
+                </div>
+                <StatusBadge {...(SUPPORT_STATUS[selected.status] || { label: selected.status, tone: "neutral" })} />
+              </div>
 
-        {loading ? (
-          <StateBlock type="loading" message="Đang tải danh sách yêu cầu..." />
-        ) : requests.length === 0 ? (
-          <StateBlock type="empty" message="Chưa có yêu cầu hỗ trợ nào." />
-        ) : (
-          <div className="w-full overflow-x-auto">
-            <Table
-              rows={tableRows}
-              onRowClick={(row) => {
-                setSelectedId(row.id);
-                setError("");
-                setSuccessMsg("");
-              }}
-            />
-          </div>
-        )}
-      </div>
+              <div className="sup-thread">
+                <div className="sup-msg sup-msg--mine">
+                  <div className="sup-msg__head">
+                    <span className="sup-msg__who">Bạn</span>
+                    <span className="sup-msg__role">Bệnh nhân</span>
+                    <span className="sup-msg__when">{formatShort(selected.createdAt)}</span>
+                  </div>
+                  <p className="sup-msg__body">{selected.content}</p>
+                </div>
+                {(selected.messages || []).map((m) => {
+                  const mine = m.authorRole === "PATIENT";
+                  return (
+                    <div key={m.id} className={`sup-msg ${mine ? "sup-msg--mine" : m.kind === "INFO_REQUEST" ? "sup-msg--ask" : ""}`}>
+                      <div className="sup-msg__head">
+                        <span className="sup-msg__who">{mine ? "Bạn" : m.authorName}</span>
+                        <span className="sup-msg__role">
+                          {mine ? "Bổ sung thông tin" : ROLE_LABEL[m.authorRole] || ""}
+                          {m.kind === "INFO_REQUEST" ? " · Cần bạn bổ sung" : ""}
+                        </span>
+                        <span className="sup-msg__when">{formatShort(m.createdAt)}</span>
+                      </div>
+                      <p className="sup-msg__body">{m.body}</p>
+                    </div>
+                  );
+                })}
+                {(selected.messages || []).length === 0 && (
+                  <p className="apt-hint">Chưa có phản hồi. Nhân viên sẽ trả lời trong giờ làm việc.</p>
+                )}
+              </div>
 
-      {/* Chi tiết yêu cầu + lịch sử bổ sung + form gửi bổ sung */}
-      {!loading && selectedRequest && (
-        <div className="space-y-3 border rounded p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold break-words">
-              Chi tiết yêu cầu #{selectedRequest.id}
-            </h2>
-            <StatusBadge status={selectedRequest.status} />
-          </div>
-
-          <p className="text-sm break-words">
-            <strong>Lịch liên quan:</strong> {selectedRequest.appointmentId || "Không có"}
-          </p>
-          <p className="text-sm break-words">
-            <strong>Tiêu đề:</strong> {selectedRequest.subject || "Yêu cầu hỗ trợ"}
-          </p>
-          <p className="text-sm break-words">{selectedRequest.content}</p>
-
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">Nội dung bổ sung</h3>
-            {(selectedRequest.supplements || []).length === 0 ? (
-              <p className="text-xs">Chưa có nội dung bổ sung nào.</p>
-            ) : (
-              <ul className="space-y-1 text-sm">
-                {selectedRequest.supplements.map((sup, idx) => (
-                  <li key={sup.id || idx} className="border-l-2 pl-2 break-words">
-                    <p>{sup.content}</p>
-                    {sup.createdAt && <span className="text-xs">{sup.createdAt}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {!isResolved ? (
-            <form onSubmit={handleSendSupplement} className="space-y-2">
-              <Input
-                placeholder="Nhập nội dung gửi bổ sung..."
-                value={supplementText}
-                disabled={submitting}
-                onChange={(e) => setSupplementText(e.target.value)}
-              />
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Đang gửi..." : "Gửi bổ sung"}
-              </Button>
-            </form>
-          ) : (
-            <p className="text-xs">
-              Yêu cầu đã xử lý — không thể phản hồi, chuyển tiếp hoặc gửi bổ sung thêm.
-            </p>
+              {resolved ? (
+                <div className="apt-box apt-box--info" style={{ marginTop: "var(--space-4)" }} role="note">
+                  <Icon name="lock" />
+                  <span>Yêu cầu đã xử lý xong, chỉ xem lại được lịch sử. Cần hỏi thêm, hãy gửi yêu cầu mới.</span>
+                </div>
+              ) : (
+                <div className="apt-field" style={{ marginTop: "var(--space-4)" }}>
+                  <label htmlFor="sup-add">Bổ sung thông tin</label>
+                  <textarea
+                    id="sup-add"
+                    className="apt-textarea"
+                    placeholder="Nhập thêm thông tin nếu cần…"
+                    value={supplement}
+                    maxLength={MAX_CONTENT}
+                    aria-invalid={Boolean(supError)}
+                    onChange={(e) => { setSupplement(e.target.value); setSupError(""); }}
+                  />
+                  {supError && <p className="apt-error">{supError}</p>}
+                  <div className="apt-actions" style={{ justifyContent: "flex-end" }}>
+                    <button type="button" className="apt-btn apt-btn--secondary" disabled={supSending} onClick={sendSupplement}>
+                      <Icon name="send" /> {supSending ? "Đang gửi…" : "Gửi bổ sung"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
           )}
         </div>
-      )}
-    </section>
+
+        {/* (2)(3) Gửi yêu cầu mới */}
+        <section className="apt-card" aria-labelledby="new-title">
+          <div className="apt-card__head">
+            <h2 id="new-title" className="apt-card__title">Gửi yêu cầu mới</h2>
+          </div>
+          <form className="apt-form" noValidate onSubmit={submit}>
+            <div className="apt-field">
+              <label htmlFor="sup-type">Loại yêu cầu</label>
+              <select
+                id="sup-type"
+                className="apt-select"
+                value={type}
+                aria-invalid={Boolean(errors.type)}
+                onChange={(e) => { setType(e.target.value); setErrors({ ...errors, type: undefined }); }}
+              >
+                <option value="">Chọn loại yêu cầu</option>
+                {Object.entries(SUPPORT_TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              {errors.type ? <p className="apt-error">{errors.type}</p> : <p className="apt-hint">Hành chính · Chăm sóc · Hỗ trợ ở xa</p>}
+            </div>
+
+            <div className="apt-field">
+              <span style={{ display: "flex" }}>
+                <label htmlFor="sup-appt">Lịch liên quan</label>
+                <span className="apt-counter">Không bắt buộc</span>
+              </span>
+              <select
+                id="sup-appt"
+                className="apt-select"
+                value={appointmentId}
+                aria-invalid={Boolean(errors.appointmentId)}
+                onChange={(e) => { setAppointmentId(e.target.value); setErrors({ ...errors, appointmentId: undefined }); }}
+              >
+                <option value="">{appointments.length ? "Không gắn lịch" : "Bạn chưa có lịch đã xác nhận"}</option>
+                {appointments.map((a) => <option key={a.id} value={a.id}>{apptLabel(a)}</option>)}
+              </select>
+              {errors.appointmentId && <p className="apt-error">{errors.appointmentId}</p>}
+            </div>
+
+            <div className="apt-field">
+              <span style={{ display: "flex" }}>
+                <label htmlFor="sup-content">Nội dung</label>
+                <span className="apt-counter" aria-live="polite">{content.length}/{MAX_CONTENT}</span>
+              </span>
+              <textarea
+                id="sup-content"
+                className="apt-textarea"
+                value={content}
+                maxLength={MAX_CONTENT}
+                aria-invalid={Boolean(errors.content)}
+                onChange={(e) => { setContent(e.target.value.slice(0, MAX_CONTENT)); setErrors({ ...errors, content: undefined }); }}
+              />
+              {errors.content ? <p className="apt-error">{errors.content}</p>
+                : <p className="apt-hint">Bắt buộc. Không nhập mật khẩu hoặc số thẻ ngân hàng.</p>}
+            </div>
+
+            <button type="submit" className="apt-btn apt-btn--primary" disabled={sending}>
+              <Icon name="send" /> {sending ? "Đang gửi…" : "Gửi yêu cầu"}
+            </button>
+            <div className="apt-box apt-box--info">
+              <Icon name="info" />
+              <span>Sau khi gửi, bạn nhận mã yêu cầu và trạng thái “Chờ tiếp nhận”. Nếu gửi lỗi, nội dung đang soạn được giữ lại.</span>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
   );
-};
+}

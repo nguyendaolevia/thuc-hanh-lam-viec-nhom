@@ -178,79 +178,44 @@ Chỉ thấy và đánh dấu thông báo gửi cho chính mình. Mỗi thông b
 ## 7. Đề xuất khác
 - `GET /patients/:id/executions` — Lịch sử tuân thủ / thực hiện kế hoạch theo thời gian.
 - `GET /reports/adherence` — Thống kê tỷ lệ tái khám và tuân thủ chăm sóc cho quản lý/bác sĩ.
-# API Specification — Yêu cầu hỗ trợ & Thông báo (Thư)
+# 8. Yêu cầu hỗ trợ (`UI-06`, `UI-11`) — theo backend đang chạy
 
-Quy ước chung:
-- Base URL: `/api` (hoặc theo cấu hình backend của nhóm)
-- Header xác thực: `Authorization: Bearer <token>`
-- Vai trò người dùng: `PATIENT` (Bệnh nhân), `STAFF` (Nhân viên), `DOCTOR` (Bác sĩ), `ADMIN`
+Base: `/api/v1`. Lỗi: `{ code, message, fieldErrors }`. Mã định danh trả về dạng chuỗi.
 
----
+- Loại `type`: `ADMIN` (Hành chính), `CARE` (Chăm sóc), `REMOTE` (Hỗ trợ ở xa).
+- Trạng thái `status`: `PENDING` (Chờ tiếp nhận) → `IN_PROGRESS` (Đang xử lý) → `RESOLVED` (Đã xử lý).
+- Yêu cầu `RESOLVED` bị khóa: bổ sung, nhận, chuyển, phản hồi, hoàn tất đều trả `409 INVALID_STATE`.
 
-## A. Yêu cầu hỗ trợ (Support Requests)
+Mỗi yêu cầu: `{ id, code: "HT000001", patientId, patientCode, patientName, type, content, status, appointmentId, appointment: { startAt, location, doctorName } | null, assigneeId, assigneeName, assigneeRole, hasReply, createdAt, resolvedAt }`.
 
-### 1. Trạng thái yêu cầu hỗ trợ
-- `OPEN` / `PENDING`: Mới gửi, chờ tiếp nhận
-- `IN_PROGRESS`: Nhân viên/bác sĩ đang xử lý
-- `WAITING_SUPPLEMENT`: Đang chờ bệnh nhân gửi bổ sung
-- `RESOLVED` / `COMPLETED`: Đã xử lý / hoàn tất
+| Phương thức | Đường dẫn | Vai trò | Ghi chú |
+|---|---|---|---|
+| GET | `/support-requests?type=&status=&assigneeId=&page=1&limit=10` | PATIENT, STAFF, DOCTOR | Bệnh nhân: của mình, kèm `messages`. Nhân viên: bệnh nhân cùng khoa. Bác sĩ: yêu cầu đang chuyển cho mình. `status=OPEN` = chưa hoàn tất. Trả `{ items, total, page, limit, counts: { pending, inProgress } }` |
+| GET | `/support-requests/:id` | như trên | Thêm `messages[{ id, kind, body, authorId, authorName, authorRole, createdAt }]` và `assignments[{ id, action, fromName, toName, toRole, reason, actedByName, actedAt }]` |
+| GET | `/support-requests/assignees` | STAFF, DOCTOR | Người chọn được ở "Chuyển cho" / bộ lọc "Người nhận": `[{ id, fullName, role, departmentName }]` |
+| POST | `/support-requests` | PATIENT | `{ type, content, appointmentId? }` → 201, `PENDING`. Thiếu loại/nội dung → 400 kèm `fieldErrors.type` / `fieldErrors.content` |
+| POST | `/support-requests/:id/supplements` | PATIENT | `{ content }` — `kind = PATIENT_ADDITION` |
+| POST | `/support-requests/:id/claim` | STAFF | Nhận xử lý → `IN_PROGRESS` |
+| POST | `/support-requests/:id/transfer` | STAFF, DOCTOR | `{ toUserId, reason }`, lý do bắt buộc; ghi lịch sử `TRANSFER` |
+| POST | `/support-requests/:id/replies` | STAFF, DOCTOR | `{ content }` — tự nhận nếu chưa ai nhận; nhân viên trả lời khi bác sĩ đang giữ → `409 ASSIGNED_TO_DOCTOR`; gửi thông báo `SUPPORT_REPLY` |
+| POST | `/support-requests/:id/info-requests` | STAFF, DOCTOR | `{ content }` — `kind = INFO_REQUEST`, bệnh nhân nhận thông báo cần bổ sung |
+| POST | `/support-requests/:id/complete` | STAFF, DOCTOR | Cần có người phụ trách (`409 NO_ASSIGNEE`) và ít nhất một phản hồi (`409 NO_REPLY`) |
 
-**Quy tắc khóa thao tác bắt buộc:**
-- Khi yêu cầu đã ở trạng thái `RESOLVED` / `COMPLETED` (hoặc đã xử lý xong):
-  - **Không cho phép** phản hồi thêm (`reply`).
-  - **Không cho phép** chuyển người phụ trách (`transfer`).
-  - **Không cho phép** chuyển trả yêu cầu hành chính (`return-admin`).
-  - Trả về HTTP `400` hoặc `409` với thông báo lỗi rõ ràng (ví dụ: `"Yêu cầu đã xử lý, không thể phản hồi hoặc chuyển tiếp"`).
+# 9. Bổ sung theo backend đang chạy
 
----
+## Bệnh nhân tự xem / sửa liên hệ (`UI-03`)
+- `GET /me/patient` — hồ sơ của bệnh nhân đang đăng nhập (`patientCode, fullName, dateOfBirth, departmentName, currentDoctor, phone, address…`).
+- `PATCH /me/patient/contact` — `{ phone, address }`. Số điện thoại 10 chữ số bắt đầu bằng 0 (cho phép dấu cách, tự chuẩn hóa); lỗi trả `fieldErrors.phone` / `fieldErrors.address`.
 
-### 2. Bệnh nhân gửi yêu cầu hỗ trợ (có gắn lịch liên quan)
-- `POST /api/support-requests`
-- **Role:** `PATIENT`
-- **Body:**
-```json
-{
-  "appointmentId": 102,
-  "category": "MEDICAL | ADMINISTRATIVE | OTHER",
-  "subject": "Thắc mắc kết quả tái khám",
-  "content": "Em muốn hỏi thêm về liều thuốc sau tái khám ngày 10/12.",
-  "attachments": []
-}
-{
-  "content": "Em gửi bổ sung ảnh chụp đơn thuốc hiện tại.",
-  "attachments": ["https://.../prescription.jpg"]
-}
-{
-  "toUserId": 25,
-  "reason": "Chuyển cho đồng nghiệp ca chiều xử lý tiếp"
-}
-{
-  "content": "Bác sĩ đã xem xét, bạn duy trì liều hiện tại và theo dõi thêm 3 ngày.",
-  "replyType": "GENERAL | CLINICAL"
-}
-{
-  "note": "Vui lòng gửi thêm kết quả xét nghiệm máu gần nhất."
-}
-{
-  "resolutionNote": "Đã tư vấn và giải đáp đầy đủ cho bệnh nhân."
-}
-{
-  "reason": "Nội dung liên quan đến thủ tục hành chính / đổi lịch, chuyển lại bộ phận hỗ trợ."
-}
-{
-  "items": [
-    {
-      "id": 501,
-      "title": "Phản hồi mới từ bác sĩ",
-      "message": "Yêu cầu #12 đã có phản hồi chuyên môn mới.",
-      "targetType": "SUPPORT_REQUEST",
-      "targetId": 12,
-      "isRead": false,
-      "createdAt": "2026-12-03T10:15:00Z"
-    }
-  ],
-  "unreadCount": 3
-}
-{
-  "unreadCount": 3
-}
+## Danh bạ bác sĩ (`UI-09`)
+- `GET /doctors?departmentId=` — STAFF, ADMIN. Nhân viên mặc định chỉ thấy bác sĩ khoa mình: `[{ id, fullName, departmentId, departmentName }]`.
+
+## Ghi nhận theo ngày (`UI-04`)
+- `GET /care-plans/:id/progress?fromDate=&toDate=` — ngày không bắt buộc.
+- `PUT /care-plans/:id/days/:date` — `{ completedItemIds: [], note }` → tiến độ của ngày đó. Không ghi cho ngày tương lai hoặc kế hoạch không còn hiệu lực.
+
+## Thống kê vận hành (`UI-13`)
+- `GET /stats/operations?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&status=` — ADMIN (toàn hệ thống), STAFF (khoa của mình). `status` là trạng thái lịch (`CONFIRMED, COMPLETED, NO_SHOW, CANCELLED, REPLACED`), bỏ trống = tất cả.
+- Lịch đếm theo **ngày hẹn**; yêu cầu hỗ trợ đếm riêng theo **ngày tạo** và **ngày hoàn tất**. Chỉ số đếm, không có dữ liệu bệnh nhân.
+- Trả `{ fromDate, toDate, status, scope: { type, name }, appointments: { total, completed, confirmed, noShow, cancelled, replaced }, support: { created, resolved }, rows: [{ date, appointments, completed, confirmed, noShow, cancelled, replaced, supportCreated, supportResolved }], totals }`.
+- Thiếu ngày → `400 VALIDATION_ERROR` (`fieldErrors.fromDate` / `toDate`); Đến ngày trước Từ ngày → `400 INVALID_RANGE`; kỳ tối đa 366 ngày.

@@ -1,0 +1,300 @@
+/* UI-06, UI-11 — theo Figma "UI sau khi đồng bộ". Dùng chung khung apt-* trong appointments.css. */
+
+.sup-alert {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.sup-alert svg {
+  flex-shrink: 0;
+  color: var(--danger);
+  margin-top: 2px;
+}
+
+.sup-alert strong {
+  display: block;
+  color: var(--danger);
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+
+.sup-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sup-msg {
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.sup-msg--mine {
+  background: var(--accent-soft);
+}
+
+.sup-msg--ask {
+  background: var(--warn-soft);
+}
+
+.sup-msg__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sup-msg__who {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sup-msg__role {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sup-msg__when {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sup-msg__body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.sup-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sup-history li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.sup-history svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sup-section {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
+  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sup-section__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sup-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  font-size: 14px;
+}
+
+.sup-meta span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sup-assignee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-ink, var(--accent));
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.sup-assignee--none {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.sup-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.sup-complete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sup-grid-queue {
+  grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr);
+}
+
+.sup-grid-queue .apt-table th,
+.sup-grid-queue .apt-table td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+@media (max-width: 1100px) {
+  .sup-grid-queue {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .sup-meta,
+  .sup-transfer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sup-complete {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---------------- UI-13 thống kê */
+
+.st-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.st-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.st-cards--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.st-card {
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.st-card--accent {
+  background: var(--accent-soft);
+}
+
+.st-card__num {
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-card--accent .st-card__num {
+  color: var(--accent);
+}
+
+.st-card--row {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.st-card__title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.st-card__sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.st-table td.num,
+.st-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-table tfoot td {
+  font-weight: 700;
+  background: var(--bg);
+  border-top: 1px solid var(--line-strong, var(--line));
+}
+
+.st-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.st-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: var(--space-3);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 1100px) {
+  .st-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .st-filters,
+  .st-cards--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
