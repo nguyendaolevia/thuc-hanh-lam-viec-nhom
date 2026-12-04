@@ -221,11 +221,13 @@ function dayState(executions, dateIso) {
 }
 
 const realExecutionsCache = new Map();
+const realPlanMetaCache = new Map();
 
 async function loadRealCarePlans(planId, dateIso) {
   const list = await requestApi("/care-plans?limit=50");
   const summaries = (list?.items || []).filter((p) => p.status !== "DRAFT");
   realExecutionsCache.clear();
+  realPlanMetaCache.clear();
   if (summaries.length === 0) {
     return { plans: [], selectedPlanId: "", selectedDate: "", completedIds: [], difficultyNote: "", updatedAtLabel: "" };
   }
@@ -244,6 +246,7 @@ async function loadRealCarePlans(planId, dateIso) {
   );
   const plans = details.map(({ plan, executions }) => {
     realExecutionsCache.set(String(plan.planId), executions);
+    realPlanMetaCache.set(String(plan.planId), plan);
     const defaultDate = clampDate(todayIso(), plan);
     const rootKey = String(plan.rootPlanId || plan.planId);
     return {
@@ -315,6 +318,7 @@ async function saveRealDay({ planId, dateIso, completedIds, difficultyNote }) {
     requestApi(`/care-plans/${encodeURIComponent(planId)}/progress`),
   ]);
   realExecutionsCache.set(String(planId), progress?.executions || []);
+  if (plan) realPlanMetaCache.set(String(planId), plan);
   const state = dayState(result?.executions, dateIso);
   const total = (plan?.items || []).length;
   return {
@@ -397,6 +401,22 @@ export const patientCarePlanApi = {
       difficultyNote: dayLog?.difficultyNote || "",
       updatedAtLabel: dayLog?.updatedAtLabel || `Chưa lưu · ${formatIsoToViDate(dateIso)}`,
     };
+  },
+
+  async refreshPlanProgress(planId, dateIso) {
+    if (!USE_MOCK) {
+      const key = String(planId || "");
+      if (!key) return null;
+      const progress = await requestApi(`/care-plans/${encodeURIComponent(key)}/progress`);
+      const executions = progress?.executions || [];
+      realExecutionsCache.set(key, executions);
+      const planMeta = realPlanMetaCache.get(key);
+      return {
+        ...dayState(executions, dateIso),
+        history: planMeta ? buildHistory(planMeta, executions) : null,
+      };
+    }
+    return this.getCachedDayState(planId, dateIso);
   },
 
   shiftDate: shiftIsoDate,

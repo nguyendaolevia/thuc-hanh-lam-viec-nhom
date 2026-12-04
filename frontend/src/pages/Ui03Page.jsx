@@ -47,7 +47,13 @@ export const Ui03Page = () => {
   }, []);
 
   useEffect(() => {
-    loadRecord();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadRecord();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadRecord]);
 
   function handleCancelContact() {

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { patientCarePlanApi } from "../api";
 import { todayIso } from "../api/viFormat";
 import { StateBlock } from "../components/StateBlock";
@@ -25,6 +25,8 @@ export const Ui04Page = () => {
   const [bannerMsg, setBannerMsg] = useState("");
   const [saving, setSaving] = useState(false);
   const [isWide, setIsWide] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= 960 : true));
+  const dirtyRef = useRef(false);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     function handleResize() { setIsWide(window.innerWidth >= 960); }
@@ -33,11 +35,47 @@ export const Ui04Page = () => {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  const mergePlanHistory = useCallback((planId, freshHistory) => {
+    if (!Array.isArray(freshHistory)) return;
+    setPlans((prev) =>
+      prev.map((p) => {
+        if (p.id !== planId) return p;
+        const oldVersionHistory = (p.history || []).filter((h) => h.planId && h.planId !== planId);
+        const merged = [...freshHistory, ...oldVersionHistory].sort((a, b) =>
+          String(b.dateIso).localeCompare(String(a.dateIso))
+        );
+        return { ...p, history: merged };
+      })
+    );
+  }, []);
+
+  const revalidateDay = useCallback(
+    async (targetPlanId, targetDate, seq) => {
+      if (!targetPlanId || !targetDate) return;
+      try {
+        const fresh = await patientCarePlanApi.refreshPlanProgress(targetPlanId, targetDate);
+        if (!fresh || reqSeqRef.current !== seq) return;
+        if (fresh.history) mergePlanHistory(targetPlanId, fresh.history);
+        if (!dirtyRef.current) {
+          setCompletedIds(fresh.completedIds);
+          setDifficultyNote(fresh.difficultyNote);
+          setUpdatedAtLabel(fresh.updatedAtLabel);
+        }
+      } catch {
+        // Giữ dữ liệu cache đang hiển thị nếu làm mới nền lỗi tạm thời.
+      }
+    },
+    [mergePlanHistory]
+  );
+
   const fetchPlanState = useCallback(async (planId, dateIso) => {
+    const seq = ++reqSeqRef.current;
+    dirtyRef.current = false;
     setLoading(true);
     setErrorMsg("");
     try {
       const data = await patientCarePlanApi.getCarePlanData(planId, dateIso);
+      if (reqSeqRef.current !== seq) return;
       setPlans(Array.isArray(data.plans) ? data.plans : []);
       if (data.selectedPlanId) setSelectedPlanId(data.selectedPlanId);
       if (data.selectedDate) setSelectedDate(data.selectedDate);
@@ -45,13 +83,22 @@ export const Ui04Page = () => {
       setDifficultyNote(data.difficultyNote || "");
       if (data.updatedAtLabel) setUpdatedAtLabel(data.updatedAtLabel);
     } catch (err) {
+      if (reqSeqRef.current !== seq) return;
       setErrorMsg(err?.message || "Không thể tải kế hoạch chăm sóc.");
     } finally {
-      setLoading(false);
+      if (reqSeqRef.current === seq) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchPlanState("", ""); }, [fetchPlanState]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) fetchPlanState("", "");
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchPlanState]);
 
   const activePlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
   const items = Array.isArray(activePlan?.items) ? activePlan.items : [];
@@ -61,15 +108,30 @@ export const Ui04Page = () => {
   const minDate = activePlan?.startDate || "";
   const maxDate = activePlan?.endDate && activePlan.endDate < today ? activePlan.endDate : today;
 
+  // Khi quay lại tab từ tab/thiết bị khác, tự đồng bộ lại ghi nhận ngày đang mở nếu chưa sửa nháp (M1).
+  useEffect(() => {
+    function handleVisibility() {
+      if (document.visibilityState !== "visible") return;
+      if (saving || loading || dirtyRef.current || !activePlan?.id || !selectedDate) return;
+      revalidateDay(activePlan.id, selectedDate, ++reqSeqRef.current);
+    }
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [activePlan?.id, loading, revalidateDay, saving, selectedDate]);
+
   function applyDayOrFetch(targetPlanId, nextDate) {
+    dirtyRef.current = false;
     const cached = patientCarePlanApi.getCachedDayState(targetPlanId, nextDate);
     if (cached) {
+      const seq = ++reqSeqRef.current;
       setSelectedPlanId(targetPlanId);
       setSelectedDate(nextDate);
       setCompletedIds(cached.completedIds);
       setDifficultyNote(cached.difficultyNote);
       setUpdatedAtLabel(cached.updatedAtLabel);
       setErrorMsg("");
+      // Hiển thị ngay từ cache rồi làm mới tiến độ của kế hoạch này ở nền để tránh đè dữ liệu giữa nhiều tab.
+      revalidateDay(targetPlanId, nextDate, seq);
       return;
     }
     setSelectedPlanId(targetPlanId);
@@ -126,6 +188,7 @@ export const Ui04Page = () => {
 
   function handleToggleItem(itemId) {
     if (saving || isReadOnly) return;
+    dirtyRef.current = true;
     setBannerMsg("");
     setCompletedIds((prev) => (prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]));
   }
@@ -148,19 +211,11 @@ export const Ui04Page = () => {
     setBannerMsg("");
     try {
       const res = await patientCarePlanApi.saveDailyCareLog({ planId: activePlan.id, dateIso: selectedDate, completedIds, difficultyNote });
+      dirtyRef.current = false;
       setCompletedIds(res.completedIds);
       setDifficultyNote(res.difficultyNote);
       setUpdatedAtLabel(res.updatedAtLabel);
-      setPlans((prev) =>
-        prev.map((p) => {
-          if (p.id !== activePlan.id) return p;
-          const oldVersionHistory = (p.history || []).filter((h) => h.planId && h.planId !== activePlan.id);
-          const merged = [...(res.history || []), ...oldVersionHistory].sort((a, b) =>
-            String(b.dateIso).localeCompare(String(a.dateIso))
-          );
-          return { ...p, history: merged };
-        })
-      );
+      mergePlanHistory(activePlan.id, res.history);
       setBannerMsg(res.message);
     } catch (err) {
       if (err?.fieldErrors?.note) {
@@ -370,6 +425,7 @@ export const Ui04Page = () => {
               disabled={saving || isReadOnly}
               aria-invalid={Boolean(noteError)}
               onChange={(e) => {
+                dirtyRef.current = true;
                 setDifficultyNote(e.target.value.slice(0, MAX_NOTE));
                 setNoteError("");
                 setBannerMsg("");

@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { patientApi } from "../api";
-import { useAuth } from "../App";
+import { useAuth } from "../context/AuthContext";
 import { Input } from "../components/Input";
 import { StateBlock } from "../components/StateBlock";
 import "./patients.css";

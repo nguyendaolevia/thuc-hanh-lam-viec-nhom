@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { patientDashboardApi } from "../api";
-import { useAuth } from "../App";
+import { useAuth } from "../context/AuthContext";
 import { StateBlock } from "../components/StateBlock";
 import { Icon } from "./aptIcons";
 
@@ -42,7 +42,13 @@ export function Ui02Page() {
   }, []);
 
   useEffect(() => {
-    loadOverview(false);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadOverview(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [loadOverview]);
 
   const patientName =

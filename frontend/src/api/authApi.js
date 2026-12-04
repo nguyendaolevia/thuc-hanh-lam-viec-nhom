@@ -85,10 +85,13 @@ export const authApi = {
 
   async changePassword({ currentPassword, newPassword }) {
     if (!USE_MOCK) {
-      return requestApi("/auth/change-password", {
+      const data = await requestApi("/auth/change-password", {
         method: "POST",
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      // Backend đã thu hồi toàn bộ phiên sau đổi mật khẩu; xóa token cục bộ luôn, không gọi lại /auth/logout.
+      setAccessToken(null);
+      return data;
     }
 
     await delay(350);
@@ -118,6 +121,7 @@ export const authApi = {
     acc.password = newPassword;
     acc.mustChangePassword = false;
     if (acc.status === "PENDING_PASSWORD") acc.status = "ACTIVE";
+    setAccessToken(null);
     return { message: "Password updated" };
   },
 };

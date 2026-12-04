@@ -70,7 +70,13 @@ export function Ui13Page() {
   }, []);
 
   useEffect(() => {
-    load({ fromDate: shiftDate(todayVN(), -6), toDate: todayVN(), status: "ALL" });
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) load({ fromDate: shiftDate(todayVN(), -6), toDate: todayVN(), status: "ALL" });
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   function apply(e) {

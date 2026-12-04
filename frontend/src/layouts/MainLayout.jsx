@@ -138,11 +138,8 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
   const nav = NAV_BY_ROLE[role] || NAV_BY_ROLE.PATIENT;
   const { pathname } = useLocation();
   const counts = useNavCounts(role, pathname);
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
+  const [menuOpenedPath, setMenuOpenedPath] = useState(null);
+  const menuOpen = menuOpenedPath === pathname;
 
   const current = nav.items.find((item) => pathname.startsWith(`/${item.code.toLowerCase()}`));
   const subtitle = [ROLE_TITLE[role], role === "PATIENT" ? currentUser?.patientCode : currentUser?.departmentName]
@@ -152,7 +149,7 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
 
   return (
     <div className={`app-shell ${menuOpen ? "app-shell--menu-open" : ""}`}>
-      <div className="sidebar-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      <div className="sidebar-scrim" onClick={() => setMenuOpenedPath(null)} aria-hidden="true" />
       <aside className="sidebar" id="app-sidebar" aria-label="Điều hướng chính">
         <div>
           <div className="sidebar__brand-row">
@@ -161,7 +158,7 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
               <strong>Tâm An Care</strong>
               <span>Chăm sóc sau khám</span>
             </span>
-            <button type="button" className="sidebar__close" onClick={() => setMenuOpen(false)} aria-label="Đóng menu">
+            <button type="button" className="sidebar__close" onClick={() => setMenuOpenedPath(null)} aria-label="Đóng menu">
               <Icon name="close" />
             </button>
           </div>
@@ -210,7 +207,7 @@ export function MainLayout({ currentUser, onLogout, onChangeRole }) {
             <button
               type="button"
               className="topbar__menu"
-              onClick={() => setMenuOpen(true)}
+              onClick={() => setMenuOpenedPath(pathname)}
               aria-label="Mở menu"
               aria-controls="app-sidebar"
               aria-expanded={menuOpen}

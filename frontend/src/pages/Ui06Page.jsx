@@ -70,17 +70,29 @@ export function Ui06Page() {
   }, [queryRequestId]);
 
   useEffect(() => {
-    load(queryRequestId);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) load(queryRequestId);
+    });
     appointmentApi
       .myAppointments()
-      .then((list) => setAppointments((list || []).filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED")))
-      .catch(() => setAppointments([]));
+      .then((list) => {
+        if (active) setAppointments((list || []).filter((a) => a.status === "CONFIRMED" || a.status === "COMPLETED"));
+      })
+      .catch(() => {
+        if (active) setAppointments([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [load, queryRequestId]);
 
-  useEffect(() => {
+  function selectRequest(id) {
+    setSelectedId(id);
     setSupplement("");
     setSupError("");
-  }, [selectedId]);
+    setFlash(null);
+  }
 
   const selected = data.items.find((r) => r.id === selectedId) || null;
   const resolved = selected?.status === "RESOLVED";
@@ -190,8 +202,8 @@ export function Ui06Page() {
                           className={`is-clickable ${isSel ? "is-selected" : ""}`}
                           aria-selected={isSel}
                           tabIndex={0}
-                          onClick={() => { setSelectedId(r.id); setFlash(null); }}
-                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelectedId(r.id), setFlash(null))}
+                          onClick={() => selectRequest(r.id)}
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), selectRequest(r.id))}
                         >
                           <td><span className="apt-cell-main">#{r.code}</span></td>
                           <td>{SUPPORT_TYPE[r.type] || r.type}</td>

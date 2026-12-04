@@ -221,8 +221,7 @@ function ChangePasswordForm({ username, onPasswordChanged, onSwitchAccount }) {
         currentPassword: form.currentPassword,
         newPassword: form.newPassword,
       });
-      // Đổi xong thì đăng nhập lại bằng mật khẩu mới.
-      await authApi.logout().catch(() => {});
+      // Backend đã thu hồi toàn bộ phiên và authApi.changePassword đã xóa token cục bộ; chuyển thẳng về form đăng nhập.
       onPasswordChanged();
     } catch (err) {
       const field = PW_FIELD_BY_CODE[err?.code];

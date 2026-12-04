@@ -1,7 +1,7 @@
 // UI-11 · Tiếp nhận và phản hồi yêu cầu hỗ trợ (nhân viên y tế, bác sĩ). Thiết kế: Figma "UI-11 · Tiếp nhận yêu cầu hỗ trợ".
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../context/AuthContext";
 import {
   formatDate,
   formatShort,
@@ -105,15 +105,37 @@ export function Ui11Page() {
   }, []);
 
   useEffect(() => {
-    if (queryRequestId) setSelectedId(queryRequestId);
+    if (!queryRequestId) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setSelectedId(queryRequestId);
+    });
+    return () => {
+      active = false;
+    };
   }, [queryRequestId]);
-  useEffect(() => { loadList(); }, [loadList]);
   useEffect(() => {
-    loadDetail(selectedId);
-    setToUserId("");
-    setReason("");
-    setReplyText("");
-    setErrors({});
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadList();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadList]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      loadDetail(selectedId);
+      setToUserId("");
+      setReason("");
+      setReplyText("");
+      setErrors({});
+    });
+    return () => {
+      active = false;
+    };
   }, [selectedId, loadDetail]);
   useEffect(() => {
     supportApi.listAssignees().then((r) => setAssignees(r || [])).catch(() => setAssignees([]));

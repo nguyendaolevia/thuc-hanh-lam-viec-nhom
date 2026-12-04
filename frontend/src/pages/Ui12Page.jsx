@@ -133,7 +133,13 @@ export function Ui12Page() {
   );
 
   useEffect(() => {
-    loadAccounts(page, "");
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAccounts(page, "");
+    });
+    return () => {
+      active = false;
+    };
   }, [loadAccounts, page]);
 
   useEffect(() => {
@@ -171,7 +177,13 @@ export function Ui12Page() {
   }, [auditPage]);
 
   useEffect(() => {
-    loadAuditLogs(auditPage);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAuditLogs(auditPage);
+    });
+    return () => {
+      active = false;
+    };
   }, [loadAuditLogs, auditPage]);
 
   // Đóng hộp thoại xác nhận khi nhấn Escape.
@@ -188,8 +200,10 @@ export function Ui12Page() {
   useEffect(() => {
     const code = profileCode.trim();
     if (!code) {
-      setProfileLookup({ status: "idle", data: null, message: "" });
-      return undefined;
+      const clearTimer = setTimeout(() => {
+        setProfileLookup({ status: "idle", data: null, message: "" });
+      }, 0);
+      return () => clearTimeout(clearTimer);
     }
     let alive = true;
     const timer = setTimeout(async () => {

@@ -1,5 +1,6 @@
-﻿import { createContext, useCallback, useContext, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { AuthContext, useAuth } from "./context/AuthContext";
 import { MainLayout } from "./layouts/MainLayout";
 import { authApi, ROLE_HOME_PATH, setAccessToken, SESSION_EVENT } from "./api";
 import { SCREENS } from "./pages/Pages";
@@ -21,8 +22,6 @@ import {
   Ui13Page,
 } from "./pages/Pages";
 
-const AuthContext = createContext(null);
-
 const ROLE_LABEL = {
   PATIENT: "Bệnh nhân",
   DOCTOR: "Bác sĩ",
@@ -31,10 +30,6 @@ const ROLE_LABEL = {
 };
 
 const homeOf = (user) => ROLE_HOME_PATH[user?.role] || "/ui-02";
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
 
 function ForbiddenView({ currentRole }) {
   const homePath = ROLE_HOME_PATH[currentRole] || "/ui-02";
@@ -107,7 +102,13 @@ function AppRoutes() {
   }, []);
 
   useEffect(() => {
-    refreshMe();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) refreshMe();
+    });
+    return () => {
+      active = false;
+    };
   }, [refreshMe]);
 
   // Máy chủ báo phiên hết hạn / bị thu hồi, hoặc tài khoản phải đổi mật khẩu → về UI-01.
@@ -197,7 +198,10 @@ function AppRoutes() {
                 onLoginSuccess={handleLoginSuccess}
                 sessionNotice={sessionNotice}
                 forceChangeUser={currentUser?.mustChangePassword ? currentUser : null}
-                onPasswordChanged={() => setCurrentUser(null)}
+                onPasswordChanged={() => {
+                  setSessionNotice("");
+                  setCurrentUser(null);
+                }}
                 onSwitchAccount={handleLogout}
               />
             )

@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { doctorCareApi } from "../api";
-import { useAuth } from "../App";
+import { useAuth } from "../context/AuthContext";
 import { StateBlock } from "../components/StateBlock";
 import { viDate } from "../api/viFormat";
 import { Icon } from "./aptIcons";
@@ -84,7 +84,13 @@ export function Ui08Page() {
   }, [applyEncounterToForm, patientRef]);
 
   useEffect(() => {
-    loadWorkspace();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadWorkspace();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadWorkspace]);
 
   async function handleCreateEncounter() {

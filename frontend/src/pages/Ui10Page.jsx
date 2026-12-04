@@ -163,9 +163,23 @@ export function Ui10Page() {
   }, []);
 
   useEffect(() => {
-    appointmentApi.listDoctors().then(setDoctors).catch(() => setDoctors([]));
-    loadRequests();
-    loadActivity();
+    let active = true;
+    appointmentApi
+      .listDoctors()
+      .then((list) => {
+        if (active) setDoctors(list);
+      })
+      .catch(() => {
+        if (active) setDoctors([]);
+      });
+    Promise.resolve().then(() => {
+      if (!active) return;
+      loadRequests();
+      loadActivity();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadRequests, loadActivity]);
 
   useEffect(() => {
@@ -190,11 +204,23 @@ export function Ui10Page() {
   }, [patientQuery]);
 
   useEffect(() => {
-    loadFreeSlots(form.doctorId, form.date);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadFreeSlots(form.doctorId, form.date);
+    });
+    return () => {
+      active = false;
+    };
   }, [form.doctorId, form.date, loadFreeSlots]);
 
   useEffect(() => {
-    loadList();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadList();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadList]);
 
   const refreshAll = () => {

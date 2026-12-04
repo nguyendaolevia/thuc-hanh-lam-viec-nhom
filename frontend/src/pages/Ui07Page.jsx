@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../App";
+import { useAuth } from "../context/AuthContext";
 import { notificationApi } from "../api";
 import { StateBlock } from "../components/StateBlock";
 import { Icon } from "./aptIcons";
@@ -92,8 +92,14 @@ export const Ui07Page = () => {
   );
 
   useEffect(() => {
-    if (!role) return;
-    load("ALL", { sync: true });
+    if (!role) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) load("ALL", { sync: true });
+    });
+    return () => {
+      active = false;
+    };
   }, [load, role]);
 
   function changeFilter(next) {
