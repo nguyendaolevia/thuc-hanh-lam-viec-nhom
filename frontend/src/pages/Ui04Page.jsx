@@ -75,9 +75,17 @@ export const Ui04Page = () => {
   function handleHistorySelect(entry) {
     if (saving || loading || !entry) return;
     setBannerMsg("");
-    if (entry.isOldVersion) {
-      const v1 = plans.find((p) => p.versionLabel === "Phiên bản 1");
-      if (v1) { setSelectedPlanId(v1.id); setSelectedDate(entry.dateIso); fetchPlanState(v1.id, entry.dateIso); return; }
+    // Mục lịch sử thuộc phiên bản khác thì mở đúng phiên bản đó.
+    const owner = entry.planId
+      ? plans.find((p) => p.id === entry.planId)
+      : entry.isOldVersion
+        ? plans.find((p) => p.versionLabel === "Phiên bản 1")
+        : null;
+    if (owner && owner.id !== activePlan?.id) {
+      setSelectedPlanId(owner.id);
+      setSelectedDate(entry.dateIso);
+      fetchPlanState(owner.id, entry.dateIso);
+      return;
     }
     handleDateChange(entry.dateIso);
   }

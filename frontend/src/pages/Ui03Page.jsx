@@ -6,6 +6,7 @@ export const Ui03Page = () => {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrs, setFieldErrs] = useState({});
   const [bannerMsg, setBannerMsg] = useState("");
 
   const [phone, setPhone] = useState("");
@@ -52,6 +53,7 @@ export const Ui03Page = () => {
     setPhone(record?.profile?.phone || "");
     setAddress(record?.profile?.address || "");
     setFormError("");
+    setFieldErrs({});
     setBannerMsg("");
   }
 
@@ -61,12 +63,18 @@ export const Ui03Page = () => {
     setFormError("");
     setBannerMsg("");
 
-    if (!String(phone || "").trim()) {
-      setFormError("Vui lòng nhập số điện thoại liên hệ.");
-      return;
+    const nextErrs = {};
+    const cleanPhone = String(phone || "").replace(/[\s.-]/g, "");
+    if (!cleanPhone) {
+      nextErrs.phone = "Vui lòng nhập số điện thoại liên hệ.";
+    } else if (!/^0\d{9}$/.test(cleanPhone)) {
+      nextErrs.phone = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0.";
     }
     if (!String(address || "").trim()) {
-      setFormError("Vui lòng nhập địa chỉ liên hệ.");
+      nextErrs.address = "Vui lòng nhập địa chỉ liên hệ.";
+    }
+    setFieldErrs(nextErrs);
+    if (Object.keys(nextErrs).length > 0) {
       return;
     }
 
@@ -78,7 +86,12 @@ export const Ui03Page = () => {
       setAddress(res.profile.address);
       setBannerMsg(res.message);
     } catch (err) {
-      setFormError(err?.message || "Không thể cập nhật thông tin liên hệ.");
+      const errs = err?.fieldErrors || {};
+      if (errs.phone || errs.address) {
+        setFieldErrs({ phone: errs.phone, address: errs.address });
+      } else {
+        setFormError(err?.message || "Không thể cập nhật thông tin liên hệ.");
+      }
     } finally {
       setSavingContact(false);
     }
@@ -331,20 +344,28 @@ export const Ui03Page = () => {
                 type="text"
                 value={phone}
                 disabled={savingContact}
+                aria-invalid={Boolean(fieldErrs.phone)}
+                aria-describedby={fieldErrs.phone ? "ui03-phone-error" : undefined}
                 onChange={(e) => {
                   setPhone(e.target.value);
                   setFormError("");
+                  setFieldErrs((prev) => ({ ...prev, phone: undefined }));
                 }}
                 style={{
                   height: "40px",
                   padding: "0 12px",
                   borderRadius: "8px",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
+                  border: fieldErrs.phone ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
                   color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
-              />
+              />
+              {fieldErrs.phone && (
+                <span id="ui03-phone-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                  {fieldErrs.phone}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -359,20 +380,28 @@ export const Ui03Page = () => {
                 type="text"
                 value={address}
                 disabled={savingContact}
+                aria-invalid={Boolean(fieldErrs.address)}
+                aria-describedby={fieldErrs.address ? "ui03-address-error" : undefined}
                 onChange={(e) => {
                   setAddress(e.target.value);
                   setFormError("");
+                  setFieldErrs((prev) => ({ ...prev, address: undefined }));
                 }}
                 style={{
                   height: "40px",
                   padding: "0 12px",
                   borderRadius: "8px",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
+                  border: fieldErrs.address ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
                   color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
-              />
+              />
+              {fieldErrs.address && (
+                <span id="ui03-address-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                  {fieldErrs.address}
+                </span>
+              )}
             </div>
 
             {formError && (

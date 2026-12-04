@@ -1,4 +1,5 @@
 ﻿import { USE_MOCK, delay, createApiError, requestApi } from "./client";
+import { birthYear, instantToIsoDate, todayIso, viDate } from "./viFormat";
 
 const initialDoctorWorkspace = {
   patient: {
@@ -72,12 +73,248 @@ const initialDoctorWorkspace = {
 
 let store = structuredClone(initialDoctorWorkspace);
 
+// ---------------------------------------------------------------- API thật
+// Ngữ cảnh bệnh nhân đang mở, để lưu kế hoạch đúng bệnh nhân và đúng chuỗi phiên bản.
+const realContext = { patientId: null, draftPlanId: null, activePlanId: null };
+
+const TIME_OF_DAY = ["Buổi sáng", "Buổi chiều", "Cả ngày"];
+
+function encounterLabel(visitDate, status) {
+  return `${viDate(visitDate)} · ${status === "APPROVED" ? "Đã duyệt" : "Bản nháp"}`;
+}
+
+async function loadEncounters(patientId) {
+  const list = await requestApi(`/visits?patientId=${encodeURIComponent(patientId)}&limit=50`);
+  const details = await Promise.all(
+    (list?.items || []).map((v) => requestApi(`/visits/${encodeURIComponent(v.visitId)}`))
+  );
+  return details.map((visit) => {
+    const latest = (visit.versions || [])[0] || {};
+    const status = latest.isDraft === false ? "APPROVED" : "DRAFT";
+    return {
+      id: visit.visitId,
+      label: encounterLabel(visit.visitDate, status),
+      visitDate: visit.visitDate,
+      status,
+      summary: latest.summary || "",
+      guidance: latest.instructions || "",
+      versionNo: latest.versionNo || 1,
+    };
+  });
+}
+
+async function loadPlans(patientId) {
+  const list = await requestApi(`/care-plans?patientId=${encodeURIComponent(patientId)}&limit=50`);
+  const summaries = list?.items || [];
+  const plans = await Promise.all(summaries.map((p) => requestApi(`/care-plans/${encodeURIComponent(p.planId)}`)));
+  const published = plans
+    .filter((p) => p.status !== "DRAFT")
+    .sort((a, b) => String(b.publishedAt || "").localeCompare(String(a.publishedAt || "")));
+  const draft = plans.find((p) => p.status === "DRAFT") || null;
+  const active = published.find((p) => p.status === "ACTIVE") || null;
+  return { draft, active, published };
+}
+
+function toPlanVersions(published) {
+  return published.map((p) => ({
+    id: p.planId,
+    title: `Phiên bản ${p.versionNo}`,
+    meta: [
+      `Ban hành ${viDate(instantToIsoDate(p.publishedAt))}`,
+      p.changeReason ? `Lý do sửa: ${p.changeReason}` : p.publishedByName,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    status: p.status === "ACTIVE" ? "ACTIVE" : "REPLACED",
+    statusLabel: p.status === "ACTIVE" ? "Đang hiệu lực" : "Đã thay thế",
+  }));
+}
+
+async function loadPatientLogs(published) {
+  const all = await Promise.all(
+    published.map(async (plan) => {
+      const progress = await requestApi(`/care-plans/${encodeURIComponent(plan.planId)}/progress`);
+      const byDate = new Map();
+      for (const e of progress?.executions || []) {
+        const entry = byDate.get(e.execDate) || { done: 0, note: "" };
+        if (e.status === "DONE") entry.done += 1;
+        if (e.note && !entry.note) entry.note = e.note;
+        byDate.set(e.execDate, entry);
+      }
+      return [...byDate.entries()].map(([date, entry]) => ({
+        id: `log-${plan.planId}-${date}`,
+        date,
+        title: `${viDate(date)} · ${entry.done}/${(plan.items || []).length} hạng mục · Phiên bản ${plan.versionNo}`,
+        note: entry.note ? `“${entry.note}”` : "",
+      }));
+    })
+  );
+  return all
+    .flat()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 14);
+}
+
+function toDraftForm(source, nextVersion, linkedVisitLabel) {
+  const items = (source?.items || []).map((it) => ({
+    id: String(it.itemId),
+    content: it.title || "",
+    timeOfDay: TIME_OF_DAY.includes(it.schedule) ? it.schedule : "Cả ngày",
+  }));
+  return {
+    nextVersion,
+    name: source?.title || "",
+    startDate: source?.startDate || todayIso(),
+    endDate: source?.endDate || "",
+    linkedVisitLabel,
+    items: items.length > 0 ? items : [{ id: `item-${Date.now()}`, content: "", timeOfDay: "Buổi sáng" }],
+  };
+}
+
+async function resolvePatientId(ref) {
+  if (/^\d+$/.test(String(ref || ""))) return String(ref);
+  const query = ref ? `?keyword=${encodeURIComponent(ref)}&limit=1` : "?limit=1";
+  const list = await requestApi(`/patients${query}`);
+  const first = (list?.items || [])[0];
+  if (!first) {
+    throw createApiError(404, "PATIENT_NOT_FOUND", "Bạn chưa được phân công bệnh nhân nào.");
+  }
+  return String(first.patientId);
+}
+
+async function loadRealWorkspace(patientRef) {
+  const patientId = await resolvePatientId(patientRef);
+  const [patient, encounters, plans] = await Promise.all([
+    requestApi(`/patients/${encodeURIComponent(patientId)}`),
+    loadEncounters(patientId),
+    loadPlans(patientId),
+  ]);
+  realContext.patientId = patientId;
+  realContext.draftPlanId = plans.draft?.planId || null;
+  realContext.activePlanId = plans.active?.planId || null;
+  const nextVersion = plans.draft?.versionNo || (plans.active ? plans.active.versionNo + 1 : 1);
+  const linked = encounters[0] ? viDate(encounters[0].visitDate) : "Chưa có lần khám";
+  return {
+    patient: {
+      id: patientId,
+      code: patient.patientCode,
+      fullName: patient.fullName,
+      birthYear: birthYear(patient.dateOfBirth),
+      department: patient.departmentName || "Chưa phân khoa",
+      phone: patient.phone || "",
+      doctorName: patient.currentDoctor?.doctorName || "",
+    },
+    encounters,
+    planDraft: toDraftForm(plans.draft || plans.active, nextVersion, linked),
+    planVersions: toPlanVersions(plans.published),
+    patientLogs: await loadPatientLogs(plans.published),
+  };
+}
+
+async function saveRealSummary({ encounterId, summary, guidance, approve }) {
+  if (!encounterId) {
+    throw createApiError(400, "NO_ENCOUNTER", "Bệnh nhân chưa có lần khám để viết tóm tắt.");
+  }
+  const id = encodeURIComponent(encounterId);
+  let visit = await requestApi(`/visits/${id}`);
+  let latest = (visit.versions || [])[0];
+  if (latest && latest.isDraft === false) {
+    // Sửa bản đã duyệt: tạo phiên bản mới, bản cũ giữ trong lịch sử (TC-3.2-07).
+    visit = await requestApi(`/visits/${id}/new-version`, {
+      method: "POST",
+      body: JSON.stringify({ changeReason: "Bác sĩ cập nhật tóm tắt sau khám" }),
+    });
+    latest = (visit.versions || [])[0];
+  }
+  const versionNo = latest?.versionNo || 1;
+  await requestApi(`/visits/${id}/versions`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      versionNo,
+      diagnosis: latest?.diagnosis || null,
+      allergies: latest?.allergies || [],
+      summary: String(summary || "").trim(),
+      instructions: String(guidance || "").trim(),
+    }),
+  });
+  if (approve) {
+    await requestApi(`/visits/${id}/versions/approve`, { method: "PATCH", body: JSON.stringify({ versionNo }) });
+    await requestApi(`/visits/${id}/publish`, { method: "PATCH", body: JSON.stringify({ versionNo }) });
+  }
+  const encounters = realContext.patientId ? await loadEncounters(realContext.patientId) : [];
+  return {
+    status: approve ? "APPROVED" : "DRAFT",
+    message: approve
+      ? `Đã duyệt tóm tắt Phiên bản ${versionNo} và công bố cho bệnh nhân.`
+      : "Đã lưu bản nháp tóm tắt lần khám. Bệnh nhân chưa thấy bản nháp.",
+    encounters,
+  };
+}
+
+async function saveRealCarePlan({ name, startDate, endDate, items, publish, visitId }) {
+  if (!realContext.patientId) {
+    throw createApiError(400, "NO_PATIENT", "Chưa mở hồ sơ bệnh nhân.");
+  }
+  const cleanItems = (items || [])
+    .filter((it) => publish || String(it.content || "").trim())
+    .map((it, idx) => ({
+      title: String(it.content || "").trim(),
+      description: null,
+      schedule: it.timeOfDay || "Cả ngày",
+      sortOrder: idx + 1,
+    }));
+  if (publish && cleanItems.some((it) => !it.title)) {
+    throw createApiError(400, "EMPTY_CARE_ITEM", "Không được để trống hạng mục.");
+  }
+  const body = {
+    title: String(name || "").trim() || "Kế hoạch chưa đặt tên",
+    startDate,
+    endDate: endDate || null,
+    items: cleanItems,
+  };
+  let draftId = realContext.draftPlanId;
+  if (draftId) {
+    await requestApi(`/care-plans/${encodeURIComponent(draftId)}`, { method: "PATCH", body: JSON.stringify(body) });
+  } else if (realContext.activePlanId) {
+    // Sửa kế hoạch đã ban hành: tạo phiên bản mới từ bản đang hiệu lực (TC-3.3-10).
+    const created = await requestApi(`/care-plans/${encodeURIComponent(realContext.activePlanId)}/new-version`, {
+      method: "POST",
+      body: JSON.stringify({ changeReason: "Bác sĩ cập nhật kế hoạch chăm sóc" }),
+    });
+    draftId = created.planId;
+    await requestApi(`/care-plans/${encodeURIComponent(draftId)}`, { method: "PATCH", body: JSON.stringify(body) });
+  } else {
+    const created = await requestApi("/care-plans", {
+      method: "POST",
+      body: JSON.stringify({ ...body, patientId: Number(realContext.patientId), visitId: visitId ? Number(visitId) : null }),
+    });
+    draftId = created.planId;
+  }
+  realContext.draftPlanId = draftId;
+  let publishedNo = null;
+  if (publish) {
+    const published = await requestApi(`/care-plans/${encodeURIComponent(draftId)}/publish`, { method: "POST" });
+    publishedNo = published.versionNo;
+  }
+  const plans = await loadPlans(realContext.patientId);
+  realContext.draftPlanId = plans.draft?.planId || null;
+  realContext.activePlanId = plans.active?.planId || null;
+  const nextVersion = plans.draft?.versionNo || (plans.active ? plans.active.versionNo + 1 : 1);
+  return {
+    published: publish,
+    message: publish
+      ? `Đã ban hành Phiên bản ${publishedNo}; các phiên bản trước vẫn được lưu trong lịch sử.`
+      : "Đã lưu bản nháp kế hoạch chăm sóc. Bệnh nhân chưa thấy bản nháp.",
+    planDraft: toDraftForm(plans.draft || plans.active, nextVersion, ""),
+    planVersions: toPlanVersions(plans.published),
+    patientLogs: await loadPatientLogs(plans.published),
+  };
+}
+
 export const doctorCareApi = {
   async getWorkspace(patientCode = "BN-2048") {
     if (!USE_MOCK) {
-      return requestApi(`/doctor/patients/${encodeURIComponent(patientCode)}/workspace`, {
-        method: "GET",
-      });
+      return loadRealWorkspace(patientCode);
     }
     await delay(250);
     return structuredClone(store);
@@ -85,10 +322,7 @@ export const doctorCareApi = {
 
   async saveSummary({ encounterId, visitDate, summary, guidance, approve = false }) {
     if (!USE_MOCK) {
-      return requestApi(`/doctor/encounters/${encodeURIComponent(encounterId)}/summary`, {
-        method: approve ? "POST" : "PUT",
-        body: JSON.stringify({ visitDate, summary, guidance, approve }),
-      });
+      return saveRealSummary({ encounterId, summary, guidance, approve });
     }
     await delay(300);
     const idx = store.encounters.findIndex((e) => e.id === encounterId);
@@ -116,12 +350,9 @@ export const doctorCareApi = {
     };
   },
 
-  async saveCarePlan({ name, startDate, endDate, items, publish = false }) {
+  async saveCarePlan({ name, startDate, endDate, items, publish = false, visitId = null }) {
     if (!USE_MOCK) {
-      return requestApi("/doctor/care-plans", {
-        method: publish ? "POST" : "PUT",
-        body: JSON.stringify({ name, startDate, endDate, items, publish }),
-      });
+      return saveRealCarePlan({ name, startDate, endDate, items, publish, visitId });
     }
     await delay(350);
 

@@ -1,4 +1,5 @@
 ﻿import { USE_MOCK, delay, createApiError, requestApi } from "./client";
+import { birthYear, viDate, viDateTime } from "./viFormat";
 
 const initialRecordStore = {
   profile: {
@@ -71,10 +72,55 @@ const initialRecordStore = {
 
 let recordStore = structuredClone(initialRecordStore);
 
+function toProfile(p) {
+  return {
+    code: p?.patientCode || "",
+    fullName: p?.fullName || "",
+    birthYear: birthYear(p?.dateOfBirth),
+    verifiedLabel: "Đã đối chiếu",
+    department: p?.departmentName || "Chưa phân khoa",
+    doctorName: p?.currentDoctor?.doctorName || "Chưa phân công",
+    phone: p?.phone || "",
+    address: p?.address || "",
+  };
+}
+
+/** UI-03 với API thật: hồ sơ của tôi + các lần khám đã công bố (chỉ phiên bản hiện hành). */
+async function loadRealRecord() {
+  const [me, visits] = await Promise.all([requestApi("/me/patient"), requestApi("/visits?limit=50")]);
+  const details = await Promise.all(
+    (visits?.items || []).map((v) => requestApi(`/visits/${encodeURIComponent(v.visitId)}`))
+  );
+  const approvedEncounters = details
+    .map((visit) => {
+      const version = (visit.versions || [])[0];
+      if (!version) return null;
+      const no = version.versionNo;
+      return {
+        id: visit.visitId,
+        visitDateLabel: viDate(visit.visitDate),
+        doctorName: visit.doctorName || "",
+        department: String(me?.departmentName || "").replace(/^Khoa\s+/, ""),
+        statusLabel: "Đã duyệt",
+        versionLabel: `Phiên bản ${no}`,
+        summary: version.summary || "",
+        guidanceItems: String(version.instructions || "")
+          .split("\n")
+          .map((line) => line.replace(/^[-•*\s]+/, "").trim())
+          .filter(Boolean),
+        approvedBy: version.approvedByName || "",
+        approvedAt: viDateTime(version.approvedAt),
+        versionNote: no === 1 ? "1 (bản đầu tiên)" : `${no} (thay bản ${no - 1})`,
+      };
+    })
+    .filter(Boolean);
+  return { profile: toProfile(me), approvedEncounters };
+}
+
 export const patientRecordApi = {
   async getRecord() {
     if (!USE_MOCK) {
-      return requestApi("/patient/record", { method: "GET" });
+      return loadRealRecord();
     }
     await delay(250);
     return structuredClone(recordStore);
@@ -82,10 +128,11 @@ export const patientRecordApi = {
 
   async updateContact({ phone, address }) {
     if (!USE_MOCK) {
-      return requestApi("/patient/record/contact", {
-        method: "PUT",
+      const updated = await requestApi("/me/patient/contact", {
+        method: "PATCH",
         body: JSON.stringify({ phone, address }),
       });
+      return { message: "Đã cập nhật thông tin liên hệ.", profile: toProfile(updated) };
     }
     await delay(300);
     const cleanPhone = String(phone || "").trim();

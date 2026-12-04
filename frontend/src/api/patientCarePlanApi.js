@@ -1,4 +1,5 @@
 ﻿import { USE_MOCK, delay, createApiError, requestApi } from "./client";
+import { todayIso, viDate, viDateTime, viTime, instantToIsoDate } from "./viFormat";
 
 const initialCarePlanStore = {
   plans: [
@@ -168,14 +169,145 @@ function shiftIsoDate(isoDate, deltaDays) {
   return `${y}-${m}-${d}`;
 }
 
+// ---------------------------------------------------------------- API thật
+// Mỗi phiên bản kế hoạch là một bản ghi riêng (planId riêng); bản cũ có trạng thái SUPERSEDED.
+
+const PLAN_STATUS_LABEL = {
+  ACTIVE: "Đã ban hành · Đang hiệu lực",
+  SUPERSEDED: "Đã thay thế",
+};
+
+function clampDate(dateIso, plan) {
+  const today = todayIso();
+  let d = dateIso || today;
+  if (plan.endDate && d > plan.endDate) d = plan.endDate;
+  if (d < plan.startDate) d = plan.startDate;
+  return d;
+}
+
+function buildHistory(plan, executions) {
+  const byDate = new Map();
+  for (const e of executions || []) {
+    const entry = byDate.get(e.execDate) || { done: 0 };
+    if (e.status === "DONE") entry.done += 1;
+    byDate.set(e.execDate, entry);
+  }
+  const old = plan.status !== "ACTIVE";
+  return [...byDate.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([dateIso, entry]) => ({
+      id: `hist-${plan.planId}-${dateIso}`,
+      planId: plan.planId,
+      dateIso,
+      dateLabel: viDate(dateIso),
+      completedCount: entry.done,
+      totalCount: (plan.items || []).length,
+      versionSubLabel: `Phiên bản ${plan.versionNo}`,
+      isOldVersion: old,
+    }));
+}
+
+function dayState(executions, dateIso) {
+  const rows = (executions || []).filter((e) => e.execDate === dateIso);
+  if (rows.length === 0) {
+    return { completedIds: [], difficultyNote: "", updatedAtLabel: `Chưa lưu · ${viDate(dateIso)}` };
+  }
+  const latest = rows.reduce((a, b) => (a.executedAt > b.executedAt ? a : b));
+  return {
+    completedIds: rows.filter((e) => e.status === "DONE").map((e) => String(e.itemId)),
+    difficultyNote: rows.find((e) => e.note)?.note || "",
+    updatedAtLabel: `${viTime(latest.executedAt)} · ${viDate(instantToIsoDate(latest.executedAt))}`,
+  };
+}
+
+async function loadRealCarePlans(planId, dateIso) {
+  const list = await requestApi("/care-plans?limit=50");
+  const summaries = (list?.items || []).filter((p) => p.status !== "DRAFT");
+  if (summaries.length === 0) {
+    return { plans: [], selectedPlanId: "", selectedDate: "", completedIds: [], difficultyNote: "", updatedAtLabel: "" };
+  }
+  const details = await Promise.all(
+    summaries.map(async (summary) => {
+      const plan = await requestApi(`/care-plans/${encodeURIComponent(summary.planId)}`);
+      const progress = await requestApi(`/care-plans/${encodeURIComponent(summary.planId)}/progress`);
+      return { plan, executions: progress?.executions || [] };
+    })
+  );
+  // Kế hoạch đang hiệu lực đứng trước, rồi mới tới bản đã thay thế (mới trước cũ).
+  details.sort((a, b) =>
+    a.plan.status === b.plan.status
+      ? String(b.plan.publishedAt || "").localeCompare(String(a.plan.publishedAt || ""))
+      : a.plan.status === "ACTIVE" ? -1 : 1
+  );
+  const plans = details.map(({ plan, executions }) => {
+    const defaultDate = clampDate(todayIso(), plan);
+    return {
+      id: plan.planId,
+      name: plan.title,
+      versionLabel: `Phiên bản ${plan.versionNo}`,
+      status: plan.status === "ACTIVE" ? "ACTIVE" : "REPLACED",
+      statusLabel: PLAN_STATUS_LABEL[plan.status] || plan.status,
+      doctorName: plan.publishedByName || plan.createdByName || "",
+      dateRangeLabel: `${viDate(plan.startDate)} – ${plan.endDate ? viDate(plan.endDate) : "chưa định"}`,
+      publishedLabel: `${viDate(instantToIsoDate(plan.publishedAt))} · Phiên bản ${plan.versionNo}`,
+      linkedVisitLabel: plan.visitId ? `Lần khám #${plan.visitId}` : "—",
+      defaultDate,
+      startDate: plan.startDate,
+      endDate: plan.endDate,
+      items: (plan.items || []).map((it) => ({
+        id: String(it.itemId),
+        title: it.title,
+        timeLabel: it.schedule || "",
+        instruction: it.description || "",
+      })),
+      history: buildHistory(plan, executions),
+      executions,
+    };
+  });
+  const selected = plans.find((p) => p.id === String(planId)) || plans[0];
+  const selectedDate = clampDate(dateIso || selected.defaultDate, selected);
+  const state = dayState(selected.executions, selectedDate);
+  return {
+    plans: plans.map(({ executions, ...rest }) => rest),
+    selectedPlanId: selected.id,
+    selectedDate,
+    ...state,
+  };
+}
+
+async function saveRealDay({ planId, dateIso, completedIds, difficultyNote }) {
+  if (!dateIso) {
+    throw createApiError(400, "INVALID_DATE", "Vui lòng chọn ngày ghi nhận.");
+  }
+  const result = await requestApi(
+    `/care-plans/${encodeURIComponent(planId)}/days/${encodeURIComponent(dateIso)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        completedItemIds: (completedIds || []).map((id) => Number(id)),
+        note: String(difficultyNote || "").trim(),
+      }),
+    }
+  );
+  const [plan, progress] = await Promise.all([
+    requestApi(`/care-plans/${encodeURIComponent(planId)}`),
+    requestApi(`/care-plans/${encodeURIComponent(planId)}/progress`),
+  ]);
+  const state = dayState(result?.executions, dateIso);
+  const total = (plan?.items || []).length;
+  return {
+    message: `Đã lưu ghi nhận ngày ${viDate(dateIso)} (${state.completedIds.length}/${total} hạng mục).`,
+    completedIds: state.completedIds,
+    difficultyNote: state.difficultyNote,
+    updatedAtLabel: state.updatedAtLabel || viDateTime(new Date().toISOString()),
+    history: buildHistory(plan, progress?.executions),
+  };
+}
+
 export const patientCarePlanApi = {
   async getCarePlanData(planId, dateIso) {
     if (!USE_MOCK) {
-      const qs = new URLSearchParams();
-      if (planId) qs.set("planId", planId);
-      if (dateIso) qs.set("date", dateIso);
-      const query = qs.toString() ? `?${qs.toString()}` : "";
-      return requestApi(`/patient/care-plans${query}`, { method: "GET" });
+      return loadRealCarePlans(planId, dateIso);
     }
     await delay(220);
 
@@ -234,10 +366,7 @@ export const patientCarePlanApi = {
 
   async saveDailyCareLog({ planId, dateIso, completedIds, difficultyNote }) {
     if (!USE_MOCK) {
-      return requestApi("/patient/care-plans/logs", {
-        method: "POST",
-        body: JSON.stringify({ planId, date: dateIso, completedIds, difficultyNote }),
-      });
+      return saveRealDay({ planId, dateIso, completedIds, difficultyNote });
     }
     await delay(280);
 

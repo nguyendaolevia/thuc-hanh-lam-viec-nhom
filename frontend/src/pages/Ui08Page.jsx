@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { doctorCareApi } from "../api";
 import { useAuth } from "../App";
 import { StateBlock } from "../components/StateBlock";
@@ -7,6 +8,11 @@ const TIME_SLOTS = ["Buổi sáng", "Buổi chiều", "Cả ngày"];
 
 export function Ui08Page() {
   const { currentUser } = useAuth();
+  const [searchParams] = useSearchParams();
+  // Mở từ danh sách bệnh nhân (UI-09): /ui-08?patientId=…
+  const patientRef = searchParams.get("patientId") || "";
+  const [summaryError, setSummaryError] = useState("");
+  const [nameError, setNameError] = useState("");
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
@@ -46,7 +52,7 @@ export function Ui08Page() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const data = await doctorCareApi.getWorkspace("BN-2048");
+      const data = await doctorCareApi.getWorkspace(patientRef || "BN-2048");
       setWorkspace(data);
       const firstEnc = data.encounters?.[0];
       if (firstEnc) {
@@ -65,7 +71,7 @@ export function Ui08Page() {
     } finally {
       setLoading(false);
     }
-  }, [applyEncounterToForm]);
+  }, [applyEncounterToForm, patientRef]);
 
   useEffect(() => {
     loadWorkspace();
@@ -81,6 +87,11 @@ export function Ui08Page() {
 
   async function handleSaveSummary(approve) {
     if (summaryAction) return;
+    setSummaryError("");
+    if (approve && !String(summaryText || "").trim()) {
+      setSummaryError("Không được để trống Tóm tắt lâm sàng.");
+      return;
+    }
     setSummaryAction(approve ? "approve" : "draft");
     setBannerMsg("");
     setErrorMsg("");
@@ -94,6 +105,7 @@ export function Ui08Page() {
       });
       setSummaryStatus(res.status);
       setWorkspace((prev) => (prev ? { ...prev, encounters: res.encounters } : prev));
+      if (res.planVersions) setPlanVersions(res.planVersions);
       setBannerMsg(res.message);
     } catch (err) {
       setErrorMsg(err?.message || "Không thể lưu tóm tắt lần khám.");
@@ -133,9 +145,22 @@ export function Ui08Page() {
   async function handleSavePlan(publish) {
     if (planAction) return;
     setPlanError("");
+    setNameError("");
     setBannerMsg("");
 
     if (publish) {
+      if (!String(planName || "").trim()) {
+        setNameError("Vui lòng nhập Tên kế hoạch.");
+        return;
+      }
+      if (items.length === 0) {
+        setPlanError("Kế hoạch cần ít nhất 1 hạng mục chăm sóc.");
+        return;
+      }
+      if (!startDate) {
+        setPlanError("Vui lòng chọn Ngày bắt đầu.");
+        return;
+      }
       const nextErrs = {};
       for (const it of items) {
         if (!String(it.content || "").trim()) {
@@ -160,10 +185,12 @@ export function Ui08Page() {
         endDate,
         items,
         publish,
+        visitId: selectedEncounterId,
       });
       setPlanVersions(res.planVersions);
       setNextVersion(res.planDraft.nextVersion);
       setItems(res.planDraft.items);
+      if (res.patientLogs) setPatientLogs(res.patientLogs);
       setItemErrors({});
       setBannerMsg(res.message);
     } catch (err) {
@@ -467,19 +494,29 @@ export function Ui08Page() {
                 rows={3}
                 value={summaryText}
                 disabled={isBusy}
-                onChange={(e) => setSummaryText(e.target.value)}
+                aria-invalid={Boolean(summaryError)}
+                aria-describedby={summaryError ? "ui08-summary-error" : undefined}
+                onChange={(e) => {
+                  setSummaryText(e.target.value);
+                  setSummaryError("");
+                }}
                 style={{
                   width: "100%",
                   padding: "10px 12px",
                   borderRadius: "8px",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
+                  border: summaryError ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
                   color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                   lineHeight: 1.45,
                   resize: "vertical",
                 }}
-              />
+              />
+              {summaryError && (
+                <span id="ui08-summary-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                  {summaryError}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
@@ -592,17 +629,27 @@ export function Ui08Page() {
                 type="text"
                 value={planName}
                 disabled={isBusy}
-                onChange={(e) => setPlanName(e.target.value)}
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? "ui08-plan-name-error" : undefined}
+                onChange={(e) => {
+                  setPlanName(e.target.value);
+                  setNameError("");
+                }}
                 style={{
                   height: "40px",
                   padding: "0 12px",
                   borderRadius: "8px",
-                  border: "1px solid var(--line-strong, #c2d4ce)",
+                  border: nameError ? "1px solid var(--danger, #b91c1c)" : "1px solid var(--line-strong, #c2d4ce)",
                   background: "#ffffff",
                   color: "var(--ink, #1a2e2b)",
                   fontSize: "13.5px",
                 }}
-              />
+              />
+              {nameError && (
+                <span id="ui08-plan-name-error" style={{ fontSize: "12px", color: "var(--danger, #b91c1c)" }}>
+                  {nameError}
+                </span>
+              )}
             </div>
 
             <div

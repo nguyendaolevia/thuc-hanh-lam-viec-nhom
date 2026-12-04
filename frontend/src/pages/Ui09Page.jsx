@@ -1,13 +1,13 @@
 ﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { authApi, patientApi, userApi, api, ROLE_HOME_PATH } from "../api";
-import { Button } from "../components/Button";
+import { patientApi } from "../api";
+import { useAuth } from "../App";
 import { Input } from "../components/Input";
 import { StateBlock } from "../components/StateBlock";
-import { StatusBadge } from "../components/StatusBadge";
-import { Table } from "../components/Table";
 export function Ui09Page() {
-  const [currentUserRole, setCurrentUserRole] = useState("STAFF");
+  const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const currentUserRole = String(currentUser?.role || "STAFF").toUpperCase();
   const [patients, setPatients] = useState([]);
   const [totalPatients, setTotalPatients] = useState(0);
   const [doctors, setDoctors] = useState([]);
@@ -60,6 +60,13 @@ export function Ui09Page() {
     setFormDoctorId(patient.assignedDoctorId || "");
     setFormNotes(patient.notes || "");
     setFormErrors({});
+    if (patient.assignedByName || patient.assignedAt) {
+      setAssignmentMeta(
+        `Phân công gần nhất: ${patient.assignedByName || "nhân viên phụ trách"}${
+          patient.assignedAtLabel ? ` lúc ${patient.assignedAtLabel}` : ""
+        }. Mỗi lần đổi được lưu lịch sử.`
+      );
+    }
   }
 
   async function loadPatientsAndDoctors(nextPage = page, qVal = appliedQuery, docVal = appliedDoctorFilter, preferredId = "") {
@@ -101,15 +108,6 @@ export function Ui09Page() {
   }
 
   useState(() => {
-    const meFn = authApi?.me || api?.me;
-    if (typeof meFn === "function") {
-      Promise.resolve(meFn())
-        .then((u) => {
-          const r = u?.role || u?.user?.role;
-          if (r) setCurrentUserRole(String(r).toUpperCase());
-        })
-        .catch(() => {});
-    }
     loadPatientsAndDoctors(1, "", "", "");
   });
 
@@ -157,11 +155,16 @@ export function Ui09Page() {
     if (!formFullName.trim()) {
       nextErrors.fullName = "Vui lòng nhập họ và tên";
     }
-    if (!formBirthYear.trim() || !/^\d{4}$/.test(formBirthYear.trim())) {
-      nextErrors.birthYear = "Năm sinh gồm 4 chữ số";
+    const yearNum = Number(formBirthYear.trim());
+    const thisYear = new Date().getFullYear();
+    if (!/^\d{4}$/.test(formBirthYear.trim()) || yearNum < 1900 || yearNum > thisYear) {
+      nextErrors.birthYear = "Năm sinh phải từ 1900 đến năm hiện tại";
     }
-    if (!formPhone.trim()) {
+    const cleanPhone = formPhone.replace(/[\s.-]/g, "");
+    if (!cleanPhone) {
       nextErrors.phone = "Vui lòng nhập số điện thoại";
+    } else if (!/^0\d{9}$/.test(cleanPhone)) {
+      nextErrors.phone = "SĐT phải gồm 10 chữ số, bắt đầu bằng 0";
     }
     if (!formAddress.trim()) {
       nextErrors.address = "Vui lòng nhập địa chỉ";
@@ -199,17 +202,28 @@ export function Ui09Page() {
           address: formAddress.trim(),
           notes: formNotes,
         });
-        if (patientApi.assignDoctor) {
-          await patientApi.assignDoctor(selectedPatientId, {
-            doctorId: formDoctorId || null,
-          });
+        const previous = patients.find((p) => p.id === selectedPatientId);
+        // Chỉ ghi lịch sử phân công khi thật sự đổi bác sĩ.
+        if (formDoctorId && formDoctorId !== (previous?.assignedDoctorId || "") && patientApi.assignDoctor) {
+          await patientApi.assignDoctor(selectedPatientId, { doctorId: formDoctorId });
         }
         setAssignmentMeta("Vừa cập nhật phân công bởi nhân viên phụ trách. Mỗi lần đổi được lưu lịch sử.");
         setSaveNotice("Đã lưu thông tin hành chính và phân công bác sĩ.");
         await loadPatientsAndDoctors(page, appliedQuery, appliedDoctorFilter, selectedPatientId);
       }
     } catch (err) {
-      setFormErrors({ submit: err?.message || "Không thể lưu hồ sơ" });
+      const fe = err?.fieldErrors || {};
+      const mapped = {
+        fullName: fe.fullName,
+        birthYear: fe.dateOfBirth,
+        phone: fe.phone,
+        address: fe.address,
+      };
+      if (Object.values(mapped).some(Boolean)) {
+        setFormErrors(mapped);
+      } else {
+        setFormErrors({ submit: err?.message || "Không thể lưu hồ sơ" });
+      }
     } finally {
       setSavingForm(false);
     }
@@ -233,7 +247,7 @@ export function Ui09Page() {
         <div>
           <h1 style={{ margin: "0 0 4px", fontSize: "24px", color: "#0f172a" }}>Bệnh nhân</h1>
           <p style={{ margin: 0, fontSize: "14px", color: "#64748b" }}>
-            Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong Khoa Tim mạch.
+            Tra cứu, tạo hồ sơ hành chính và phân công bác sĩ trong khoa của bạn.
           </p>
         </div>
 
@@ -460,6 +474,11 @@ export function Ui09Page() {
                           <button
                             type="button"
                             onClick={() => {
+                              if (currentUserRole === "DOCTOR") {
+                                // TC-3.1-03: bác sĩ mở hồ sơ chuyên môn của đúng bệnh nhân.
+                                navigate(`/ui-08?patientId=${encodeURIComponent(p.id)}`);
+                                return;
+                              }
                               setIsCreatingNew(false);
                               setSaveNotice("");
                               fillFormFromPatient(p);

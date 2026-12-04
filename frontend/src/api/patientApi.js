@@ -1,12 +1,30 @@
 ﻿import { USE_MOCK, delay, createApiError, requestApi, mockAccounts, mockPatients } from "./client";
+import { viDateTime } from "./viFormat";
+
+/** Bản ghi /patients của máy chủ → dạng UI-09 dùng. */
+function toRow(p) {
+  return {
+    id: p.patientId,
+    code: p.patientCode,
+    fullName: p.fullName,
+    dateOfBirth: p.dateOfBirth,
+    gender: p.gender,
+    phone: p.phone || "",
+    address: p.address || "",
+    notes: p.adminNotes || "",
+    assignedDoctorId: p.doctorId || p.currentDoctor?.doctorId || null,
+    assignedDoctorName: p.doctorName || p.currentDoctor?.doctorName || "",
+    assignedAt: p.assignedAt || p.currentDoctor?.assignedAt || null,
+    assignedAtLabel: viDateTime(p.assignedAt || p.currentDoctor?.assignedAt),
+    assignedByName: p.assignedByName || p.currentDoctor?.assignedByName || "",
+  };
+}
 
 export const patientApi = {
   async getDoctors() {
     if (!USE_MOCK) {
-      const data = await requestApi("/users?role=DOCTOR&page=1&limit=100", {
-        method: "GET",
-      });
-      return data?.items || [];
+      // Nhân viên chỉ thấy bác sĩ trong khoa của mình (máy chủ tự lọc).
+      return requestApi("/doctors");
     }
 
     await delay(200);
@@ -22,11 +40,12 @@ export const patientApi = {
   async list({ q = "", doctorId = "", page = 1, limit = 20 } = {}) {
     if (!USE_MOCK) {
       const params = new URLSearchParams();
-      if (q) params.set("q", q);
+      if (q) params.set("keyword", q);
       if (doctorId) params.set("doctorId", doctorId);
       params.set("page", String(page));
       params.set("limit", String(limit));
-      return requestApi(`/patients?${params.toString()}`, { method: "GET" });
+      const data = await requestApi(`/patients?${params.toString()}`, { method: "GET" });
+      return { items: (data?.items || []).map(toRow), total: data?.total ?? 0 };
     }
 
     await delay(300);
@@ -58,10 +77,11 @@ export const patientApi = {
 
   async create({ fullName, dateOfBirth, gender, phone, address, assignedDoctorId = null }) {
     if (!USE_MOCK) {
-      return requestApi("/patients", {
+      const created = await requestApi("/patients", {
         method: "POST",
         body: JSON.stringify({ fullName, dateOfBirth, gender, phone, address }),
       });
+      return toRow(created);
     }
 
     await delay(350);
@@ -88,10 +108,11 @@ export const patientApi = {
 
   async update(id, { fullName, phone, address, notes = "", dateOfBirth, gender }) {
     if (!USE_MOCK) {
-      return requestApi(`/patients/${id}`, {
-        method: "PUT",
-        body: JSON.stringify({ fullName, phone, address, notes }),
+      const updated = await requestApi(`/patients/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ fullName, dateOfBirth, phone, address, adminNotes: notes }),
       });
+      return toRow(updated);
     }
 
     await delay(350);
@@ -116,10 +137,11 @@ export const patientApi = {
 
   async assignDoctor(id, { doctorId }) {
     if (!USE_MOCK) {
-      return requestApi(`/patients/${id}/assign-doctor`, {
-        method: "PATCH",
-        body: JSON.stringify({ doctorId }),
+      const updated = await requestApi(`/patients/${encodeURIComponent(id)}/assign-doctor`, {
+        method: "POST",
+        body: JSON.stringify({ doctorId: Number(doctorId), reason: "Nhân viên phân công tại màn hình Bệnh nhân" }),
       });
+      return toRow(updated);
     }
 
     await delay(300);
