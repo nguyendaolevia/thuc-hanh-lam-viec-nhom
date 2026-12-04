@@ -31,7 +31,7 @@ Quy ước chung:
 ### `POST /auth/change-password` — Đổi mật khẩu
 - **Dữ liệu gửi:** `{ "currentPassword": "string", "newPassword": "string" }`
 - **Dữ liệu nhận (200):** `{ "message": "Password updated" }`
-- **Quy tắc mật khẩu:** tối thiểu 10 ký tự, có cả chữ và số (tối đa 72 byte). Đổi xong thì các phiên khác bị thu hồi; frontend đăng xuất phiên hiện tại để đăng nhập lại bằng mật khẩu mới.
+- **Quy tắc mật khẩu:** tối thiểu 10 ký tự, có cả chữ và số (tối đa 72 byte). Đổi xong thì **toàn bộ phiên** (kể cả phiên hiện tại) bị thu hồi ngay trên máy chủ, yêu cầu đăng nhập lại bằng mật khẩu mới.
 - **Lỗi có thể gặp:** `400` (`WEAK_PASSWORD` / `SAME_PASSWORD`), `401` (`WRONG_PASSWORD`)
 
 ---
@@ -82,7 +82,7 @@ Mật khẩu tạm do máy chủ sinh, chỉ trả **một lần** trong phản 
 - `POST /patients` — `STAFF`: tạo hồ sơ bệnh nhân mới.
   - **Gửi:** `{ "patientCode"? (tùy chọn, mẫu `[A-Z0-9\-]{3,20}`, để trống hệ thống tự sinh), "fullName", "dateOfBirth": "YYYY-MM-DD", "gender": "MALE | FEMALE | OTHER", "phone"?, "email"?, "address"?, "departmentId"?, "adminNotes"?, "doctorId"? (tùy chọn, phân công bác sĩ cùng khoa ngay trong cùng giao dịch) }`
   - **201:** chi tiết hồ sơ bệnh nhân vừa tạo.
-  - **Lỗi:** `400` (`VALIDATION_ERROR` — bao gồm trùng `patientCode`, sai định dạng SĐT, bác sĩ khác khoa), `403` (`FORBIDDEN` — gửi khoa khác với khoa của nhân viên).
+  - **Lỗi:** `400` (`VALIDATION_ERROR` — sai định dạng SĐT, năm sinh, bác sĩ khác khoa), `409` (`DUPLICATE_PATIENT` — trùng `patientCode`), `403` (`FORBIDDEN` — gửi khoa khác với khoa của nhân viên).
 - `PATCH /patients/:id` — `STAFF` (cùng khoa): cập nhật thông tin hành chính (đồng bộ SĐT sang `app_user.phone` nếu đã liên kết tài khoản).
   - **Gửi:** `{ "fullName"?, "dateOfBirth"?, "gender"?, "phone"?, "email"?, "address"?, "departmentId"?, "adminNotes"? }`
 - `POST /patients/:id/assign-doctor` — `STAFF` (cùng khoa): phân công bác sĩ phụ trách trong cùng khoa.

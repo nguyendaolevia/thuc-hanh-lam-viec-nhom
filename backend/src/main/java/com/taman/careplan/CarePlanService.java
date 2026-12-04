@@ -35,7 +35,7 @@ public class CarePlanService {
         this.notifications = notifications;
     }
 
-    public record ItemInput(String title, String description, String schedule, int sortOrder) {}
+    public record ItemInput(String title, String description, String schedule, Integer sortOrder) {}
 
     @Transactional(readOnly = true)
     public Map<String, Object> list(Long patientId, String status, int page, int limit) {
@@ -694,10 +694,13 @@ public class CarePlanService {
         if (items == null) {
             return;
         }
+        int autoOrder = 1;
         for (ItemInput item : items) {
             if (item == null || item.title() == null || item.title().isBlank()) {
                 continue;
             }
+            int order = item.sortOrder() != null ? item.sortOrder() : autoOrder;
+            autoOrder++;
             jdbc.update("""
                 INSERT INTO care_item (plan_id, title, description, schedule, sort_order)
                 VALUES (:pid, :title, :desc, :schedule, :order)
@@ -708,7 +711,7 @@ public class CarePlanService {
                              null : item.description().trim())
                     .addValue("schedule", item.schedule() == null || item.schedule().isBlank() ? 
                              "Hằng ngày" : item.schedule().trim())
-                    .addValue("order", item.sortOrder()));
+                    .addValue("order", order));
         }
     }
 }

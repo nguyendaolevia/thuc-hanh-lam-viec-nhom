@@ -148,10 +148,13 @@ public class SupportService {
         List<Map<String, Object>> items = jdbc.query(SELECT + whereSql
                 + " order by r.created_at desc, r.request_id desc limit :limit offset :offset",
                 params, (rs, i) -> mapRow(rs));
-        if (me.is(Role.PATIENT)) {
-            // Bệnh nhân xem luôn khối Trao đổi của từng yêu cầu, không cần gọi thêm.
+        if (me.is(Role.PATIENT) && !items.isEmpty()) {
+            // Bệnh nhân xem luôn khối Trao đổi của từng yêu cầu (gom 1 truy vấn thay vì N+1).
+            List<Long> reqIds = items.stream().map(it -> Long.parseLong((String) it.get("id"))).toList();
+            Map<Long, List<Map<String, Object>>> byReq = messagesByRequestIds(reqIds);
             for (Map<String, Object> item : items) {
-                item.put("messages", messages(Long.parseLong((String) item.get("id"))));
+                long rid = Long.parseLong((String) item.get("id"));
+                item.put("messages", byReq.getOrDefault(rid, List.of()));
             }
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -221,11 +224,20 @@ public class SupportService {
     }
 
     private List<Map<String, Object>> messages(long requestId) {
-        return jdbc.query("""
-                select m.message_id, m.kind, m.body, m.created_at, m.author_id, u.full_name, u.role
+        return messagesByRequestIds(List.of(requestId)).getOrDefault(requestId, List.of());
+    }
+
+    private Map<Long, List<Map<String, Object>>> messagesByRequestIds(List<Long> requestIds) {
+        if (requestIds == null || requestIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        jdbc.query("""
+                select m.request_id, m.message_id, m.kind, m.body, m.created_at, m.author_id, u.full_name, u.role
                   from support_message m join app_user u on u.user_id = m.author_id
-                 where m.request_id = :id order by m.created_at, m.message_id""",
-                new MapSqlParameterSource("id", requestId), (rs, i) -> {
+                 where m.request_id in (:ids) order by m.request_id, m.created_at, m.message_id""",
+                new MapSqlParameterSource("ids", requestIds), rs -> {
+                    long rid = rs.getLong("request_id");
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", String.valueOf(rs.getLong("message_id")));
                     m.put("kind", rs.getString("kind"));
@@ -234,8 +246,9 @@ public class SupportService {
                     m.put("authorName", rs.getString("full_name"));
                     m.put("authorRole", rs.getString("role"));
                     m.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
-                    return m;
+                    grouped.computeIfAbsent(rid, k -> new ArrayList<>()).add(m);
                 });
+        return grouped;
     }
 
     private List<Map<String, Object>> assignments(long requestId) {

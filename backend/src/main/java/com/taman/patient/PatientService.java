@@ -207,12 +207,13 @@ public class PatientService {
         Long departmentId = ownDepartment(me, c.departmentId());
         
         Map<String, String> errors = new LinkedHashMap<>();
+        boolean duplicateCode = false;
         String code = c.patientCode() == null ? null : c.patientCode().trim().toUpperCase();
         if (code != null && !code.isEmpty()) {
             if (!code.matches("[A-Z0-9\\-]{3,20}")) {
                 errors.put("patientCode", "Mã bệnh nhân gồm 3–20 ký tự chữ, số hoặc dấu gạch");
             } else if (codeTaken(code)) {
-                errors.put("patientCode", "Mã bệnh nhân đã tồn tại");
+                duplicateCode = true;
             }
         } else {
             code = null;
@@ -230,7 +231,8 @@ public class PatientService {
         } else {
             try {
                 dob = LocalDate.parse(dateOfBirth);
-                if (dob.isAfter(LocalDate.now())) {
+                LocalDate todayVn = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+                if (dob.isAfter(todayVn)) {
                     errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
                 } else if (dob.getYear() < 1900) {
                     errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
@@ -259,8 +261,15 @@ public class PatientService {
         }
         
         if (!errors.isEmpty()) {
+            if (duplicateCode) {
+                errors.put("patientCode", "Mã bệnh nhân đã tồn tại");
+            }
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", 
                 "Dữ liệu không hợp lệ", errors);
+        }
+        if (duplicateCode) {
+            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_PATIENT",
+                "Mã bệnh nhân đã tồn tại", Map.of("patientCode", "Mã bệnh nhân đã tồn tại"));
         }
         
         MapSqlParameterSource params = new MapSqlParameterSource()
@@ -319,7 +328,8 @@ public class PatientService {
         if (dateOfBirth != null && !dateOfBirth.isBlank()) {
             try {
                 dob = LocalDate.parse(dateOfBirth);
-                if (dob.isAfter(LocalDate.now())) {
+                LocalDate todayVn = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+                if (dob.isAfter(todayVn)) {
                     errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");
                 } else if (dob.getYear() < 1900) {
                     errors.put("dateOfBirth", "Năm sinh phải từ 1900 đến năm hiện tại");

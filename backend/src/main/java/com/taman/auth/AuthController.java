@@ -109,10 +109,13 @@ public class AuthController {
                                               HttpServletRequest req, HttpServletResponse res) {
         AppUser user = auth.changePassword(CurrentUser.id(), body.currentPassword(), body.newPassword());
 
-        // giữ phiên đang dùng, đăng xuất mọi máy khác
-        String current = req.getSession().getId();
-        revoker.revokeAllExcept(user.getId(), current);
-        saveContext(AuthUser.from(user), req, res);
+        // Thu hồi toàn bộ phiên cũ (kể cả phiên hiện tại) để buộc đăng nhập lại bằng mật khẩu mới (TC-1.2-02).
+        revoker.revokeAll(user.getId());
+        HttpSession session = req.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        SecurityContextHolder.clearContext();
         return Map.of("message", "Password updated");
     }
 
