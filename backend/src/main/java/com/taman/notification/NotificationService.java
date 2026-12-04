@@ -31,6 +31,7 @@ public class NotificationService {
         if (recipientUserId == null) {
             return false; // bệnh nhân chưa có tài khoản
         }
+        String safeTitle = title == null ? "" : (title.length() > 200 ? title.substring(0, 197) + "..." : title);
         int rows = jdbc.update("""
                 insert into notification (recipient_id, type, title, source_type, source_id, source_version, milestone)
                 values (:to, :type, :title, :stype, :sid, :sver, :milestone)
@@ -38,7 +39,7 @@ public class NotificationService {
                 new MapSqlParameterSource()
                         .addValue("to", recipientUserId)
                         .addValue("type", type)
-                        .addValue("title", title)
+                        .addValue("title", safeTitle)
                         .addValue("stype", sourceType)
                         .addValue("sid", sourceId)
                         .addValue("sver", sourceVersion)
@@ -52,5 +53,17 @@ public class NotificationService {
                 update notification set is_expired = true
                  where source_type = :stype and source_id = :sid and not is_expired""",
                 new MapSqlParameterSource().addValue("stype", sourceType).addValue("sid", sourceId));
+    }
+
+    /** Đánh dấu "Hết hiệu lực" cả các thông báo RESCHEDULE_REQUEST gắn với lịch hẹn đã bị thay thế / hủy. */
+    public void expireRescheduleForAppointment(long appointmentId) {
+        jdbc.update("""
+                update notification n set is_expired = true
+                  from reschedule_request r
+                 where n.source_type = 'RESCHEDULE_REQUEST'
+                   and n.source_id = r.request_id
+                   and (r.new_appointment_id = :aid or (r.new_appointment_id is null and r.appointment_id = :aid))
+                   and not n.is_expired""",
+                new MapSqlParameterSource("aid", appointmentId));
     }
 }

@@ -246,6 +246,16 @@ public class AccountService {
         if (cmd.role() != null && cmd.role() != Role.PATIENT && (cmd.fullName() == null || cmd.fullName().isBlank())) {
             errors.put("fullName", "Vui lòng nhập họ tên");
         }
+        if ((cmd.role() == Role.STAFF || cmd.role() == Role.DOCTOR) && cmd.departmentId() == null) {
+            errors.put("departmentId", "Vui lòng chọn khoa công tác");
+        }
+        if (cmd.departmentId() != null) {
+            Integer deptExists = jdbc.queryForObject("select count(*) from department where department_id = :id",
+                    new MapSqlParameterSource("id", cmd.departmentId()), Integer.class);
+            if (deptExists == null || deptExists == 0) {
+                errors.put("departmentId", "Khoa không tồn tại");
+            }
+        }
         if (cmd.phone() != null && !cmd.phone().isBlank() && !cmd.phone().replace(" ", "").matches("0\\d{9}")) {
             errors.put("phone", "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0");
         }
@@ -280,7 +290,12 @@ public class AccountService {
         try {
             user = users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            throw usernameExists(); // hai người cấp cùng tên một lúc
+            String msg = e.getMostSpecificCause() != null ? e.getMostSpecificCause().getMessage() : e.getMessage();
+            if (msg != null && (msg.toLowerCase(Locale.ROOT).contains("login_name")
+                    || msg.toLowerCase(Locale.ROOT).contains("username"))) {
+                throw usernameExists(); // hai người cấp cùng tên một lúc
+            }
+            throw e;
         }
         if (isPatient) {
             jdbc.update("update patient set user_id = :uid, updated_at = now() where patient_id = :pid",
@@ -322,9 +337,10 @@ public class AccountService {
                         "Không thể tự khóa tài khoản đang đăng nhập");
             }
             if (target.getRole() == Role.ADMIN && target.isActive()) {
-                Integer activeAdmins = jdbc.getJdbcTemplate().queryForObject(
-                        "select count(*) from app_user where role = 'ADMIN' and is_active", Integer.class);
-                if (activeAdmins != null && activeAdmins <= 1) {
+                // Khóa toàn bộ hàng ADMIN đang hoạt động để tránh hai quản trị viên khóa đồng thời admin cuối cùng.
+                List<Long> activeAdmins = jdbc.getJdbcTemplate().queryForList(
+                        "select user_id from app_user where role = 'ADMIN' and is_active for update", Long.class);
+                if (activeAdmins.size() <= 1) {
                     throw new ApiException(HttpStatus.CONFLICT, "LAST_ADMIN",
                             "Phải luôn còn ít nhất một quản trị viên đang hoạt động");
                 }
@@ -349,6 +365,9 @@ public class AccountService {
     @Transactional
     public Map<String, Object> resetPassword(long userId, String reason) {
         AuthUser me = guard.requireRole(Role.ADMIN);
+        if (reason != null && reason.trim().length() > 255) {
+            throw fieldError("reason", "Lý do tối đa 255 ký tự");
+        }
         AppUser target = loadForUpdate(userId);
         String tempPassword = generateTempPassword();
         target.setPasswordHash(encoder.encode(tempPassword));

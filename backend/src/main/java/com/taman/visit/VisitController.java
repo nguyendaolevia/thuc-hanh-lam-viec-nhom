@@ -27,12 +27,12 @@ public class VisitController {
 
     public record CreateVisitRequest(Long patientId, Long doctorId, String visitDate, Long appointmentId) {}
 
-    public record UpdateVersionRequest(int versionNo, String diagnosis, List<String> allergies, 
+    public record UpdateVersionRequest(Integer versionNo, String diagnosis, List<String> allergies, 
                                       String summary, String instructions) {}
 
-    public record ApproveVersionRequest(int versionNo) {}
+    public record ApproveVersionRequest(Integer versionNo) {}
     
-    public record PublishVersionRequest(int versionNo) {}
+    public record PublishVersionRequest(Integer versionNo) {}
     
     public record CreateNewVersionRequest(String changeReason) {}
 
@@ -50,7 +50,8 @@ public class VisitController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(@RequestBody CreateVisitRequest body) {
-        return visitService.create(body.patientId(), body.doctorId(), body.visitDate(), body.appointmentId());
+        long patientId = com.taman.common.ApiException.required(body.patientId(), "patientId", "Vui lòng chọn bệnh nhân");
+        return visitService.create(patientId, body.visitDate(), body.appointmentId());
     }
 
     // ------------------------------------------------------------------ Chi tiết
@@ -64,23 +65,27 @@ public class VisitController {
 
     @PatchMapping("/{id}/versions")
     public Map<String, Object> updateVersion(@PathVariable long id, @RequestBody UpdateVersionRequest body) {
-        return visitService.updateVersion(id, body.versionNo(), body.diagnosis(), 
+        return visitService.updateVersion(id, versionNo(body.versionNo()), body.diagnosis(), 
                                          body.allergies(), body.summary(), body.instructions());
     }
 
     @PatchMapping("/{id}/versions/approve")
     public Map<String, Object> approveVersion(@PathVariable long id, @RequestBody ApproveVersionRequest body) {
-        return visitService.approveVersion(id, body.versionNo());
+        return visitService.approveVersion(id, versionNo(body.versionNo()));
     }
 
     @PatchMapping("/{id}/publish")
     public Map<String, Object> publish(@PathVariable long id, @RequestBody PublishVersionRequest body) {
-        return visitService.publish(id, body.versionNo());
+        return visitService.publish(id, versionNo(body.versionNo()));
     }
     
     @PostMapping("/{id}/new-version")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> createNewVersion(@PathVariable long id, @RequestBody CreateNewVersionRequest body) {
         return visitService.createNewVersion(id, body.changeReason());
+    }
+
+    private static int versionNo(Integer value) {
+        return com.taman.common.ApiException.required(value, "versionNo", "Thiếu số phiên bản");
     }
 }

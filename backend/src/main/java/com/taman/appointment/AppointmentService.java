@@ -185,7 +185,7 @@ public class AppointmentService {
         }
         Long myDept = guard.departmentOf(me.userId());
         Object doctorDept = rows.get(0).get("department_id");
-        if (myDept != null && doctorDept != null && myDept.longValue() != ((Number) doctorDept).longValue()) {
+        if (myDept != null && (doctorDept == null || myDept.longValue() != ((Number) doctorDept).longValue())) {
             throw Times.invalid("doctorId", "Chỉ chọn bác sĩ trong khoa của bạn");
         }
     }
@@ -282,6 +282,8 @@ public class AppointmentService {
         if (slot == null) {
             throw Times.invalid("slotId", "Khung giờ không tồn tại");
         }
+        // Khung có sẵn cũng phải của bác sĩ trong khoa nhân viên (khung mới đã kiểm ở insertSlot).
+        checkDoctor(me, slot.doctorId());
         if (!slot.open() || !slot.startAt().isAfter(Instant.now()) || q.slotTaken(slotId)) {
             throw slotTaken();
         }
@@ -384,6 +386,7 @@ public class AppointmentService {
                      where appointment_id = :id and status = 'PENDING'""",
                     new MapSqlParameterSource("by", me.userId()).addValue("id", appointmentId));
             notifications.expireBySource("APPOINTMENT", appointmentId);
+            notifications.expireRescheduleForAppointment(appointmentId);
             Long patientId = Long.parseLong((String) current.get("patientId"));
             notifications.send(q.patientUserId(patientId), "APPOINTMENT_CHANGED",
                     "Lịch tái khám lúc " + Times.label(Instant.parse((String) current.get("startAt"))) + " đã bị hủy",
@@ -408,9 +411,12 @@ public class AppointmentService {
                   left join appointment a on a.appointment_id = case when l.entity_type = 'appointment' then l.entity_id
                                                                      else r.appointment_id end
                   left join appointment_slot s on l.entity_type = 'appointment_slot' and s.slot_id = l.entity_id
+                  left join app_user sd on sd.user_id = s.doctor_id
                   left join patient p on p.patient_id = a.patient_id
                  where l.entity_type in ('appointment', 'appointment_slot', 'reschedule_request')
-                   and (cast(:dept as bigint) is null or p.department_id is null or p.department_id = :dept)
+                   and (cast(:dept as bigint) is null
+                        or (l.entity_type = 'appointment_slot' and sd.department_id = :dept)
+                        or (l.entity_type <> 'appointment_slot' and (p.department_id is null or p.department_id = :dept)))
                  order by l.created_at desc, l.audit_id desc
                  limit :limit""",
                 new MapSqlParameterSource("dept", dept).addValue("limit", Math.clamp(limit, 1, 200)),

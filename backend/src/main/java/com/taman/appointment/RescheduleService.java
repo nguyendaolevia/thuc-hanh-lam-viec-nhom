@@ -44,24 +44,29 @@ public class RescheduleService {
 
     // ------------------------------------------------------------------ phía bệnh nhân (UI-05)
 
-    /** Mọi lịch của bệnh nhân đang đăng nhập, kèm đề nghị đổi lịch gần nhất của từng lịch. */
+    /** Mọi lịch của bệnh nhân đang đăng nhập, kèm toàn bộ lịch sử đề nghị đổi lịch và đề nghị gần nhất (1 câu truy vấn, tránh N+1). */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> myAppointments() {
         long patientId = guard.currentPatientId();
         List<Map<String, Object>> items = jdbc.query(
                 AppointmentQueries.SELECT_APPOINTMENT + " where a.patient_id = :pid order by a.start_at desc",
                 new MapSqlParameterSource("pid", patientId), (rs, i) -> AppointmentQueries.toAppointment(rs));
+        List<Map<String, Object>> allReqs = jdbc.query(SELECT_REQUEST
+                        + " where a.patient_id = :pid order by r.created_at desc, r.request_id desc",
+                new MapSqlParameterSource("pid", patientId), (rs, i) -> toRequest(rs));
+        Map<String, List<Map<String, Object>>> byAppt = new LinkedHashMap<>();
+        for (Map<String, Object> r : allReqs) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> cur = (Map<String, Object>) r.get("current");
+            String apptId = (String) cur.get("appointmentId");
+            byAppt.computeIfAbsent(apptId, k -> new java.util.ArrayList<>()).add(r);
+        }
         for (Map<String, Object> appt : items) {
-            appt.put("latestRequest", latestRequest(Long.parseLong((String) appt.get("id"))));
+            List<Map<String, Object>> reqs = byAppt.getOrDefault((String) appt.get("id"), List.of());
+            appt.put("latestRequest", reqs.isEmpty() ? null : reqs.get(0));
+            appt.put("rescheduleRequests", reqs);
         }
         return items;
-    }
-
-    private Map<String, Object> latestRequest(long appointmentId) {
-        List<Map<String, Object>> rows = jdbc.query(SELECT_REQUEST
-                        + " where r.appointment_id = :id order by r.created_at desc, r.request_id desc limit 1",
-                new MapSqlParameterSource("id", appointmentId), (rs, i) -> toRequest(rs));
-        return rows.isEmpty() ? null : rows.get(0);
     }
 
     /** Khung trống trong tương lai của bác sĩ đang phụ trách bệnh nhân (ô "Khung giờ mong muốn"). */
@@ -119,9 +124,24 @@ public class RescheduleService {
         if (pending != null && pending > 0) {
             throw pendingExists();
         }
-        boolean allowed = availableSlots(appointmentId).stream()
-                .anyMatch(s -> String.valueOf(desiredSlotId).equals(s.get("id")));
-        if (!allowed) {
+        // Kiểm tra trực tiếp trên bảng appointment_slot thay vì duyệt danh sách bị cắt LIMIT 200.
+        Integer okSlot = jdbc.queryForObject("""
+                select count(*) from appointment_slot s
+                 where s.slot_id = :desiredSlot
+                   and s.slot_id <> :currentSlot
+                   and s.doctor_id = coalesce(
+                         (select dp.doctor_id from doctor_patient dp where dp.patient_id = :pid and dp.ended_at is null),
+                         :apptDoctor)
+                   and s.is_open and s.start_at > now()
+                   and not exists (select 1 from appointment x where x.slot_id = s.slot_id and x.status in """
+                + AppointmentQueries.TAKING_STATUSES + ")",
+                new MapSqlParameterSource()
+                        .addValue("desiredSlot", desiredSlotId)
+                        .addValue("currentSlot", Long.parseLong((String) appt.get("slotId")))
+                        .addValue("pid", patientId)
+                        .addValue("apptDoctor", Long.parseLong((String) appt.get("doctorId"))),
+                Integer.class);
+        if (okSlot == null || okSlot == 0) {
             throw Times.invalid("desiredSlotId", "Khung giờ mong muốn không còn trống, vui lòng chọn khung khác");
         }
         long requestId;
@@ -268,6 +288,7 @@ public class RescheduleService {
                 new MapSqlParameterSource("by", me.userId()).addValue("newId", newId).addValue("id", requestId));
 
         notifications.expireBySource("APPOINTMENT", r.appointmentId());
+        notifications.expireRescheduleForAppointment(r.appointmentId());
         notifications.send(q.patientUserId(r.patientId()), "RESCHEDULE_RESULT",
                 "Đề nghị đổi lịch được chấp thuận. Lịch mới: " + Times.label(slot.startAt()) + " tại " + slot.location(),
                 "RESCHEDULE_REQUEST", requestId);

@@ -29,6 +29,18 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, code, message);
     }
 
+    public static ApiException validation(Map<String, String> fieldErrors) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu chưa hợp lệ", fieldErrors);
+    }
+
+    /** Trường bắt buộc trong body (tránh NullPointerException khi tự mở hộp Long/Boolean thành 500). */
+    public static <T> T required(T value, String field, String message) {
+        if (value == null || (value instanceof String s && s.isBlank())) {
+            throw validation(Map.of(field, message));
+        }
+        return value;
+    }
+
     public static ApiException forbidden() {
         return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này");
     }

@@ -181,13 +181,16 @@ public class SupportService {
     /** Người nhận có thể chọn ở ô "Chuyển cho" và bộ lọc Phụ trách. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> assignees() {
-        guard.requireRole(Role.STAFF, Role.DOCTOR);
+        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR);
+        // Chỉ chuyển trong khoa của người đang thao tác (người chưa gán khoa thì thấy tất cả).
         return jdbc.query("""
                 select u.user_id, u.full_name, u.role, d.name as department_name
                   from app_user u
                   left join department d on d.department_id = u.department_id
                  where u.role in ('STAFF', 'DOCTOR') and u.is_active = true
-                 order by u.role desc, u.full_name""", new MapSqlParameterSource(), (rs, i) -> {
+                   and (cast(:dept as bigint) is null or u.department_id = :dept)
+                 order by u.role desc, u.full_name""",
+                new MapSqlParameterSource("dept", guard.departmentOf(me.userId())), (rs, i) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", String.valueOf(rs.getLong("user_id")));
             m.put("fullName", rs.getString("full_name"));
@@ -350,9 +353,11 @@ public class SupportService {
         }
         Map<String, Object> request = lockAndLoad(id);
         requireOpen(request);
-        List<String> roles = jdbc.queryForList(
-                "select role from app_user where user_id = :u and is_active = true and role in ('STAFF', 'DOCTOR')",
-                new MapSqlParameterSource("u", toUserId), String.class);
+        List<String> roles = jdbc.queryForList("""
+                select role from app_user where user_id = :u and is_active = true and role in ('STAFF', 'DOCTOR')
+                   and (cast(:dept as bigint) is null or department_id = :dept)""",
+                new MapSqlParameterSource("u", toUserId).addValue("dept", guard.departmentOf(me.userId())),
+                String.class);
         if (roles.isEmpty()) {
             throw invalid("toUserId", "Người nhận không hợp lệ");
         }
@@ -415,6 +420,10 @@ public class SupportService {
         requireOpen(request);
         if (request.get("assigneeId") == null) {
             throw new ApiException(HttpStatus.CONFLICT, "NO_ASSIGNEE", "Yêu cầu chưa có người phụ trách");
+        }
+        if (me.is(Role.STAFF) && !"STAFF".equals(request.get("assigneeRole"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "ASSIGNED_TO_DOCTOR",
+                    "Yêu cầu đang do bác sĩ phụ trách, bác sĩ sẽ hoàn tất.");
         }
         if (!Boolean.TRUE.equals(request.get("hasReply"))) {
             throw new ApiException(HttpStatus.CONFLICT, "NO_REPLY", "Cần gửi phản hồi trước khi hoàn tất");

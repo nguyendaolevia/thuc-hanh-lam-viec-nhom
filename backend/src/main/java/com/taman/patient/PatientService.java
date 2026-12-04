@@ -56,8 +56,13 @@ public class PatientService {
         }
         
         if (keyword != null && !keyword.isBlank()) {
-            where.add("(LOWER(p.full_name) LIKE :keyword OR LOWER(p.patient_code) LIKE :keyword OR p.phone LIKE :keyword)");
-            params.addValue("keyword", "%" + keyword.trim().toLowerCase() + "%");
+            // "BN-2048", "bn2048" và "0912 345 678" đều tìm ra được (bỏ gạch, dấu cách khi so mã và SĐT).
+            String kw = keyword.trim().toLowerCase();
+            String compact = kw.replaceAll("[\\s.\\-]", "");
+            where.add("(LOWER(p.full_name) LIKE :keyword OR REPLACE(LOWER(p.patient_code), '-', '') LIKE :compact"
+                + " OR p.phone LIKE :compact)");
+            params.addValue("keyword", "%" + kw + "%");
+            params.addValue("compact", "%" + (compact.isEmpty() ? kw : compact) + "%");
         }
         
         if (doctorId != null) {
@@ -190,12 +195,28 @@ public class PatientService {
     }
 
     @Transactional
-    public Map<String, Object> create(String fullName, String dateOfBirth, String gender,
-                                     String phone, String email, String address, 
-                                     Long departmentId, String adminNotes) {
+    public record CreateCommand(String patientCode, String fullName, String dateOfBirth, String gender,
+                                String phone, String email, String address,
+                                Long departmentId, String adminNotes, Long doctorId) {}
+
+    @Transactional
+    public Map<String, Object> create(CreateCommand c) {
         AuthUser me = guard.requireRole(Role.STAFF);
+        String fullName = c.fullName(), dateOfBirth = c.dateOfBirth(), gender = c.gender();
+        String phone = c.phone(), email = c.email(), address = c.address(), adminNotes = c.adminNotes();
+        Long departmentId = ownDepartment(me, c.departmentId());
         
         Map<String, String> errors = new LinkedHashMap<>();
+        String code = c.patientCode() == null ? null : c.patientCode().trim().toUpperCase();
+        if (code != null && !code.isEmpty()) {
+            if (!code.matches("[A-Z0-9\\-]{3,20}")) {
+                errors.put("patientCode", "Mã bệnh nhân gồm 3–20 ký tự chữ, số hoặc dấu gạch");
+            } else if (codeTaken(code)) {
+                errors.put("patientCode", "Mã bệnh nhân đã tồn tại");
+            }
+        } else {
+            code = null;
+        }
         
         if (fullName == null || fullName.isBlank()) {
             errors.put("fullName", "Vui lòng nhập họ tên");
@@ -249,19 +270,30 @@ public class PatientService {
             .addValue("phone", phone == null || phone.isBlank() ? null : normalizePhone(phone))
             .addValue("email", email == null || email.isBlank() ? null : email.trim())
             .addValue("address", address == null || address.isBlank() ? null : address.trim())
-            .addValue("dept", departmentId != null ? departmentId : guard.departmentOf(me.userId()))
+            .addValue("dept", departmentId)
             .addValue("notes", adminNotes == null || adminNotes.isBlank() ? null : adminNotes.trim())
+            .addValue("code", code)
             .addValue("by", me.userId());
         
-        Long patientId = jdbc.queryForObject("""
+        // Không nhập mã thì để CSDL tự sinh (BN00001...).
+        Long patientId = jdbc.queryForObject(code == null ? """
             INSERT INTO patient (full_name, date_of_birth, gender, phone, email, 
                                 address, department_id, admin_notes, created_by)
             VALUES (:name, :dob, :gender, :phone, :email, :address, :dept, :notes, :by)
+            RETURNING patient_id
+            """ : """
+            INSERT INTO patient (patient_code, full_name, date_of_birth, gender, phone, email, 
+                                address, department_id, admin_notes, created_by)
+            VALUES (:code, :name, :dob, :gender, :phone, :email, :address, :dept, :notes, :by)
             RETURNING patient_id
             """, params, Long.class);
         
         audit.record(me.userId(), "PATIENT_CREATE", "patient", patientId, null);
         
+        // Tạo hồ sơ và phân công bác sĩ trong cùng một giao dịch (TC-4.1-07).
+        if (c.doctorId() != null) {
+            return assignDoctor(patientId, c.doctorId(), "Phân công khi tạo hồ sơ");
+        }
         return detail(patientId);
     }
 
@@ -269,12 +301,17 @@ public class PatientService {
     public Map<String, Object> update(long patientId, String fullName, String dateOfBirth, 
                                      String gender, String phone, String email, String address,
                                      Long departmentId, String adminNotes) {
-        guard.requireRole(Role.STAFF);
+        AuthUser me = guard.requireRole(Role.STAFF);
         guard.checkPatient(patientId);
+        if (departmentId != null) {
+            departmentId = ownDepartment(me, departmentId);
+        }
         
         Map<String, String> errors = new LinkedHashMap<>();
         
-        if (fullName != null && !fullName.isBlank() && fullName.trim().length() > 150) {
+        if (fullName != null && fullName.isBlank()) {
+            errors.put("fullName", "Vui lòng nhập họ tên");
+        } else if (fullName != null && fullName.trim().length() > 150) {
             errors.put("fullName", "Họ tên tối đa 150 ký tự");
         }
         
@@ -344,7 +381,10 @@ public class PatientService {
         if (!updates.isEmpty()) {
             updates.add("updated_at = now()");
             jdbc.update("UPDATE patient SET " + String.join(", ", updates) + " WHERE patient_id = :id", params);
-            audit.record(guard.requireRole(Role.STAFF).userId(), "PATIENT_UPDATE", "patient", patientId, null);
+            if (phone != null) {
+                syncAccountPhone(patientId);
+            }
+            audit.record(me.userId(), "PATIENT_UPDATE", "patient", patientId, null);
         }
         
         return detail(patientId);
@@ -357,7 +397,7 @@ public class PatientService {
         
         // Kiểm tra bác sĩ
         List<Map<String, Object>> rows = jdbc.queryForList(
-            "SELECT role, is_active FROM app_user WHERE user_id = :id",
+            "SELECT role, is_active, department_id FROM app_user WHERE user_id = :id",
             new MapSqlParameterSource("id", doctorId));
         
         if (rows.isEmpty() || !"DOCTOR".equals(rows.get(0).get("role")) || 
@@ -365,6 +405,20 @@ public class PatientService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOCTOR",
                 "Bác sĩ không tồn tại hoặc không hoạt động",
                 Map.of("doctorId", "Vui lòng chọn bác sĩ hợp lệ"));
+        }
+        // TC-4.1-13: chỉ phân công bác sĩ trong khoa của nhân viên.
+        Long myDept = guard.departmentOf(me.userId());
+        Object doctorDept = rows.get(0).get("department_id");
+        if (myDept != null && (doctorDept == null || ((Number) doctorDept).longValue() != myDept)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DOCTOR",
+                "Bác sĩ không thuộc khoa của bạn", Map.of("doctorId", "Chỉ chọn bác sĩ trong khoa"));
+        }
+        Integer same = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM doctor_patient WHERE patient_id = :pid AND doctor_id = :did AND ended_at IS NULL",
+            new MapSqlParameterSource().addValue("pid", patientId).addValue("did", doctorId), Integer.class);
+        if (same != null && same > 0) {
+            // Chọn lại đúng bác sĩ đang phụ trách: không tạo thêm dòng lịch sử.
+            return detail(patientId);
         }
         
         // Kết thúc phân công cũ
@@ -431,6 +485,7 @@ public class PatientService {
                 .addValue("phone", normalizePhone(phone))
                 .addValue("address", address.trim())
                 .addValue("id", patientId));
+        syncAccountPhone(patientId);
         audit.record(com.taman.auth.CurrentUser.id(), "PATIENT_CONTACT_UPDATE", "patient", patientId, null);
         return detail(patientId);
     }
@@ -439,9 +494,12 @@ public class PatientService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> doctors(Long departmentId) {
         AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR, Role.ADMIN);
-        if (departmentId == null && me.is(Role.STAFF)) {
-            // TC-4.1-13: nhân viên chỉ chọn được bác sĩ trong khoa của mình.
-            departmentId = guard.departmentOf(me.userId());
+        if (me.is(Role.STAFF)) {
+            // TC-4.1-13: nhân viên có khoa chỉ chọn được bác sĩ trong khoa của mình, tham số không vượt được.
+            Long myDept = guard.departmentOf(me.userId());
+            if (myDept != null) {
+                departmentId = myDept;
+            }
         }
         MapSqlParameterSource params = new MapSqlParameterSource();
         String filter = "";
@@ -460,6 +518,47 @@ public class PatientService {
                 long dept = rs.getLong("department_id");
                 m.put("departmentId", rs.wasNull() ? null : String.valueOf(dept));
                 m.put("departmentName", rs.getString("department_name"));
+                return m;
+            });
+    }
+
+    /** Nhân viên có khoa chỉ thao tác trong khoa mình; nhân viên chưa gán khoa được chọn khoa bất kỳ. */
+    private Long ownDepartment(AuthUser me, Long requested) {
+        Long myDept = guard.departmentOf(me.userId());
+        if (myDept == null) {
+            return requested;
+        }
+        if (requested != null && !requested.equals(myDept)) {
+            throw ApiException.forbidden();
+        }
+        return myDept;
+    }
+
+    private boolean codeTaken(String code) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM patient WHERE UPPER(patient_code) = :code",
+            new MapSqlParameterSource("code", code), Integer.class);
+        return n != null && n > 0;
+    }
+
+    /** Giữ SĐT tài khoản bệnh nhân (UI-12) khớp với hồ sơ. */
+    private void syncAccountPhone(long patientId) {
+        jdbc.update("""
+            UPDATE app_user u SET phone = p.phone, updated_at = now()
+              FROM patient p
+             WHERE p.patient_id = :id AND u.user_id = p.user_id
+            """, new MapSqlParameterSource("id", patientId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> departments() {
+        guard.requireRole(Role.ADMIN, Role.STAFF, Role.DOCTOR);
+        return jdbc.query("select department_id, code, name from department order by name",
+            new MapSqlParameterSource(), (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", String.valueOf(rs.getLong("department_id")));
+                m.put("code", rs.getString("code"));
+                m.put("name", rs.getString("name"));
                 return m;
             });
     }

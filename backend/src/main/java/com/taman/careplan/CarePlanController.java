@@ -55,7 +55,9 @@ public class CarePlanController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(@RequestBody CreateRequest body) {
-        return carePlanService.create(body.patientId(), body.visitId(), body.title(),
+        long patientId = com.taman.common.ApiException.required(body.patientId(), "patientId", "Vui lòng chọn bệnh nhân");
+        long visitId = com.taman.common.ApiException.required(body.visitId(), "visitId", "Vui lòng chọn lần khám liên quan");
+        return carePlanService.create(patientId, visitId, body.title(),
                                       body.startDate(), body.endDate(), body.items());
     }
 

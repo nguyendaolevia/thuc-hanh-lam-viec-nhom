@@ -50,8 +50,14 @@ public class AccountController {
     @PostMapping("/users")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(@RequestBody CreateRequest body) {
-        Long dept = body.departmentId() == null || body.departmentId().isBlank()
-                ? null : Long.valueOf(body.departmentId());
+        Long dept = null;
+        if (body.departmentId() != null && !body.departmentId().isBlank()) {
+            try {
+                dept = Long.valueOf(body.departmentId().trim());
+            } catch (NumberFormatException e) {
+                throw com.taman.common.ApiException.validation(Map.of("departmentId", "Khoa không hợp lệ"));
+            }
+        }
         return accounts.create(new AccountService.CreateCommand(
                 body.username(), body.role(), body.profileCode(), body.fullName(), body.phone(), dept));
     }

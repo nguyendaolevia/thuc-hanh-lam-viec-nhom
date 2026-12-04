@@ -39,7 +39,7 @@ public class CarePlanService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> list(Long patientId, String status, int page, int limit) {
-        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR, Role.PATIENT);
+        AuthUser me = guard.requireRole(Role.DOCTOR, Role.PATIENT);
         
         MapSqlParameterSource params = new MapSqlParameterSource();
         List<String> where = new ArrayList<>();
@@ -49,15 +49,9 @@ public class CarePlanService {
             where.add("cp.patient_id = :pid");
             where.add("cp.status <> 'DRAFT'");
             params.addValue("pid", myPatientId);
-        } else if (me.is(Role.DOCTOR)) {
+        } else {
             where.add("EXISTS (SELECT 1 FROM doctor_patient dp WHERE dp.patient_id = cp.patient_id AND dp.doctor_id = :me AND dp.ended_at IS NULL)");
             params.addValue("me", me.userId());
-        } else {
-            Long dept = guard.departmentOf(me.userId());
-            if (dept != null) {
-                where.add("(p.department_id = :dept OR p.department_id IS NULL)");
-                params.addValue("dept", dept);
-            }
         }
         
         if (patientId != null) {
@@ -112,16 +106,18 @@ public class CarePlanService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> detail(long planId) {
+        guard.requireRole(Role.DOCTOR, Role.PATIENT);
         List<Map<String, Object>> rows = jdbc.query("""
             SELECT cp.plan_id, cp.root_plan_id, cp.version_no, cp.patient_id, 
                    p.patient_code, p.full_name as patient_name,
-                   cp.visit_id, cp.title, cp.status, cp.start_date, cp.end_date, 
+                   cp.visit_id, v.visit_date, cp.title, cp.status, cp.start_date, cp.end_date, 
                    cp.effective_date, cp.change_reason,
                    cp.created_at, cp.published_at, cp.updated_at,
                    creator.full_name as created_by_name,
                    publisher.full_name as published_by_name
             FROM care_plan cp
             JOIN patient p ON p.patient_id = cp.patient_id
+            LEFT JOIN visit v ON v.visit_id = cp.visit_id
             LEFT JOIN app_user creator ON creator.user_id = cp.created_by
             LEFT JOIN app_user publisher ON publisher.user_id = cp.published_by
             WHERE cp.plan_id = :id
@@ -135,6 +131,7 @@ public class CarePlanService {
                 m.put("patientCode", rs.getString("patient_code"));
                 m.put("patientName", rs.getString("patient_name"));
                 m.put("visitId", String.valueOf(rs.getLong("visit_id")));
+                m.put("visitDate", rs.getDate("visit_date") != null ? rs.getDate("visit_date").toString() : null);
                 m.put("title", rs.getString("title"));
                 m.put("status", rs.getString("status"));
                 m.put("startDate", rs.getDate("start_date").toString());
@@ -188,15 +185,13 @@ public class CarePlanService {
     @Transactional
     public Map<String, Object> create(long patientId, long visitId, String title,
                                      String startDate, String endDate, List<ItemInput> items) {
-        guard.requireRole(Role.DOCTOR, Role.STAFF);
+        AuthUser me = guard.requireRole(Role.DOCTOR);
         guard.checkPatient(patientId);
-        AuthUser me = guard.requireRole(Role.DOCTOR, Role.STAFF);
         
+        // Lưu nháp được để trống tên và chưa có hạng mục (TC-3.3-04, TC-3.3-05); ban hành mới bắt buộc.
         Map<String, String> errors = new LinkedHashMap<>();
         
-        if (title == null || title.isBlank()) {
-            errors.put("title", "Vui lòng nhập tiêu đề");
-        } else if (title.trim().length() > 200) {
+        if (title != null && title.trim().length() > 200) {
             errors.put("title", "Tiêu đề tối đa 200 ký tự");
         }
         
@@ -216,15 +211,11 @@ public class CarePlanService {
             try {
                 end = LocalDate.parse(endDate);
                 if (start != null && end.isBefore(start)) {
-                    errors.put("endDate", "Ngày kết thúc phải sau ngày bắt đầu");
+                    errors.put("endDate", "Ngày kết thúc không được trước ngày bắt đầu");
                 }
             } catch (Exception e) {
                 errors.put("endDate", "Định dạng ngày không hợp lệ (YYYY-MM-DD)");
             }
-        }
-        
-        if (items == null || items.isEmpty()) {
-            errors.put("items", "Vui lòng thêm ít nhất một hạng mục");
         }
         
         if (!errors.isEmpty()) {
@@ -247,7 +238,7 @@ public class CarePlanService {
         MapSqlParameterSource params = new MapSqlParameterSource()
             .addValue("pid", patientId)
             .addValue("vid", visitId)
-            .addValue("title", title.trim())
+            .addValue("title", title == null ? "" : title.trim())
             .addValue("start", start)
             .addValue("end", end)
             .addValue("by", me.userId());
@@ -259,23 +250,7 @@ public class CarePlanService {
             RETURNING plan_id
             """, params, Long.class);
         
-        // Thêm các hạng mục
-        for (ItemInput item : items) {
-            if (item.title() == null || item.title().isBlank()) {
-                continue;
-            }
-            jdbc.update("""
-                INSERT INTO care_item (plan_id, title, description, schedule, sort_order)
-                VALUES (:pid, :title, :desc, :schedule, :order)
-                """, new MapSqlParameterSource()
-                    .addValue("pid", planId)
-                    .addValue("title", item.title().trim())
-                    .addValue("desc", item.description() == null || item.description().isBlank() ? 
-                             null : item.description().trim())
-                    .addValue("schedule", item.schedule() == null || item.schedule().isBlank() ? 
-                             "Hằng ngày" : item.schedule().trim())
-                    .addValue("order", item.sortOrder()));
-        }
+        insertItems(planId, items);
         
         audit.record(me.userId(), "PLAN_CREATE", "care_plan", planId, null);
         
@@ -285,19 +260,24 @@ public class CarePlanService {
     @Transactional
     public Map<String, Object> update(long planId, String title, String startDate, 
                                      String endDate, List<ItemInput> items) {
-        AuthUser me = guard.requireRole(Role.DOCTOR, Role.STAFF);
+        AuthUser me = guard.requireRole(Role.DOCTOR);
         
         Map<String, Object> plan = detail(planId);
         
         if (!"DRAFT".equals(plan.get("status"))) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAN_NOT_DRAFT",
-                "Chỉ có thể sửa kế hoạch ở trạng thái DRAFT");
+                "Kế hoạch đã ban hành, hãy tạo phiên bản mới để sửa");
         }
         
         List<String> updates = new ArrayList<>();
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("id", planId);
+        LocalDate effStart = LocalDate.parse((String) plan.get("startDate"));
+        LocalDate effEnd = plan.get("endDate") == null ? null : LocalDate.parse((String) plan.get("endDate"));
         
-        if (title != null && !title.isBlank()) {
+        if (title != null) {
+            if (title.trim().length() > 200) {
+                throw ApiException.validation(Map.of("title", "Tên kế hoạch tối đa 200 ký tự"));
+            }
             updates.add("title = :title");
             params.addValue("title", title.trim());
         }
@@ -305,6 +285,7 @@ public class CarePlanService {
         if (startDate != null && !startDate.isBlank()) {
             try {
                 LocalDate start = LocalDate.parse(startDate);
+                effStart = start;
                 updates.add("start_date = :start");
                 params.addValue("start", start);
             } catch (Exception e) {
@@ -315,10 +296,12 @@ public class CarePlanService {
         
         if (endDate != null) {
             if (endDate.isBlank()) {
+                effEnd = null;
                 updates.add("end_date = NULL");
             } else {
                 try {
                     LocalDate end = LocalDate.parse(endDate);
+                    effEnd = end;
                     updates.add("end_date = :end");
                     params.addValue("end", end);
                 } catch (Exception e) {
@@ -327,35 +310,20 @@ public class CarePlanService {
                 }
             }
         }
+        if (effEnd != null && effEnd.isBefore(effStart)) {
+            throw ApiException.validation(Map.of("endDate", "Ngày kết thúc không được trước ngày bắt đầu"));
+        }
         
         if (!updates.isEmpty()) {
             updates.add("updated_at = now()");
             jdbc.update("UPDATE care_plan SET " + String.join(", ", updates) + " WHERE plan_id = :id", params);
         }
         
-        // Cập nhật items nếu có
-        if (items != null && !items.isEmpty()) {
-            // Xóa items cũ
+        // items == null: giữ nguyên; danh sách rỗng: xóa hết (bản nháp cho phép, TC-3.3-05).
+        if (items != null) {
             jdbc.update("DELETE FROM care_item WHERE plan_id = :id", 
                        new MapSqlParameterSource("id", planId));
-            
-            // Thêm items mới
-            for (ItemInput item : items) {
-                if (item.title() == null || item.title().isBlank()) {
-                    continue;
-                }
-                jdbc.update("""
-                    INSERT INTO care_item (plan_id, title, description, schedule, sort_order)
-                    VALUES (:pid, :title, :desc, :schedule, :order)
-                    """, new MapSqlParameterSource()
-                        .addValue("pid", planId)
-                        .addValue("title", item.title().trim())
-                        .addValue("desc", item.description() == null || item.description().isBlank() ? 
-                                 null : item.description().trim())
-                        .addValue("schedule", item.schedule() == null || item.schedule().isBlank() ? 
-                                 "Hằng ngày" : item.schedule().trim())
-                        .addValue("order", item.sortOrder()));
-            }
+            insertItems(planId, items);
         }
         
         audit.record(me.userId(), "PLAN_UPDATE", "care_plan", planId, null);
@@ -371,7 +339,17 @@ public class CarePlanService {
         
         if (!"DRAFT".equals(plan.get("status"))) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAN_NOT_DRAFT",
-                "Chỉ có thể ban hành kế hoạch ở trạng thái DRAFT");
+                "Kế hoạch này đã được ban hành");
+        }
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (plan.get("title") == null || String.valueOf(plan.get("title")).isBlank()) {
+            errors.put("title", "Vui lòng nhập tên kế hoạch");
+        }
+        if (((List<?>) plan.get("items")).isEmpty()) {
+            errors.put("items", "Kế hoạch cần ít nhất 1 hạng mục chăm sóc");
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
         }
         
         long patientId = Long.parseLong((String) plan.get("patientId"));
@@ -429,7 +407,17 @@ public class CarePlanService {
         
         Long rootPlanId = plan.get("rootPlanId") != null ? 
                          Long.parseLong((String) plan.get("rootPlanId")) : planId;
-        int newVersionNo = (int) plan.get("versionNo") + 1;
+        List<Long> drafts = jdbc.queryForList(
+            "SELECT plan_id FROM care_plan WHERE COALESCE(root_plan_id, plan_id) = :root AND status = 'DRAFT'",
+            new MapSqlParameterSource("root", rootPlanId), Long.class);
+        if (!drafts.isEmpty()) {
+            // Đã có bản nháp phiên bản mới: trả lại bản đó, không tạo trùng.
+            return detail(drafts.get(0));
+        }
+        Integer maxVersion = jdbc.queryForObject(
+            "SELECT MAX(version_no) FROM care_plan WHERE COALESCE(root_plan_id, plan_id) = :root",
+            new MapSqlParameterSource("root", rootPlanId), Integer.class);
+        int newVersionNo = (maxVersion == null ? (int) plan.get("versionNo") : maxVersion) + 1;
         
         // Tạo version mới
         Long newPlanId = jdbc.queryForObject("""
@@ -497,7 +485,7 @@ public class CarePlanService {
                 "Định dạng ngày không hợp lệ", Map.of("execDate", "YYYY-MM-DD"));
         }
         
-        if (!List.of("DONE", "SKIPPED", "PARTIAL").contains(status.toUpperCase())) {
+        if (status == null || !List.of("DONE", "SKIPPED", "PARTIAL").contains(status.toUpperCase())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STATUS",
                 "Trạng thái không hợp lệ", Map.of("status", "DONE, SKIPPED hoặc PARTIAL"));
         }
@@ -700,5 +688,27 @@ public class CarePlanService {
             }
         }
         return getProgress(planId, day.toString(), day.toString());
+    }
+
+    private void insertItems(long planId, List<ItemInput> items) {
+        if (items == null) {
+            return;
+        }
+        for (ItemInput item : items) {
+            if (item == null || item.title() == null || item.title().isBlank()) {
+                continue;
+            }
+            jdbc.update("""
+                INSERT INTO care_item (plan_id, title, description, schedule, sort_order)
+                VALUES (:pid, :title, :desc, :schedule, :order)
+                """, new MapSqlParameterSource()
+                    .addValue("pid", planId)
+                    .addValue("title", item.title().trim())
+                    .addValue("desc", item.description() == null || item.description().isBlank() ? 
+                             null : item.description().trim())
+                    .addValue("schedule", item.schedule() == null || item.schedule().isBlank() ? 
+                             "Hằng ngày" : item.schedule().trim())
+                    .addValue("order", item.sortOrder()));
+        }
     }
 }

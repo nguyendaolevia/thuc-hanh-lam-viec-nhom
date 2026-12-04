@@ -107,20 +107,22 @@ public class NotificationInbox {
         return m;
     }
 
-    /** Lịch cuối cùng trong chuỗi thay thế bắt đầu từ appointmentId; null nếu lịch này chưa được thay. */
+    /** Lịch cuối cùng đang hiệu lực (CONFIRMED/COMPLETED) trong chuỗi thay thế bắt đầu từ appointmentId; null nếu bị hủy hoặc chưa thay. */
     private Long currentAppointment(long appointmentId) {
         Long found = null;
+        String foundStatus = null;
         long cursor = appointmentId;
         for (int hop = 0; hop < MAX_REPLACEMENT_HOPS; hop++) {
-            List<Long> next = jdbc.queryForList(
-                    "select appointment_id from appointment where previous_appointment_id = :id",
-                    new MapSqlParameterSource("id", cursor), Long.class);
+            List<Map<String, Object>> next = jdbc.queryForList(
+                    "select appointment_id, status from appointment where previous_appointment_id = :id",
+                    new MapSqlParameterSource("id", cursor));
             if (next.isEmpty()) {
                 break;
             }
-            found = next.getFirst();
+            found = ((Number) next.getFirst().get("appointment_id")).longValue();
+            foundStatus = (String) next.getFirst().get("status");
             cursor = found;
         }
-        return found;
+        return ("CONFIRMED".equals(foundStatus) || "COMPLETED".equals(foundStatus)) ? found : null;
     }
 }

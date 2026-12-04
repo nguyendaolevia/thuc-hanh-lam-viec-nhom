@@ -26,9 +26,9 @@ public class PatientController {
     public record SearchRequest(String keyword, Long doctorId, Long departmentId,
                                int page, int limit) {}
 
-    public record CreateRequest(String fullName, String dateOfBirth, String gender,
+    public record CreateRequest(String patientCode, String fullName, String dateOfBirth, String gender,
                                String phone, String email, String address,
-                               Long departmentId, String adminNotes) {}
+                               Long departmentId, String adminNotes, Long doctorId) {}
 
     public record UpdateRequest(String fullName, String dateOfBirth, String gender,
                                String phone, String email, String address,
@@ -53,9 +53,9 @@ public class PatientController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(@RequestBody CreateRequest body) {
-        return patientService.create(body.fullName(), body.dateOfBirth(), body.gender(),
-                                     body.phone(), body.email(), body.address(),
-                                     body.departmentId(), body.adminNotes());
+        return patientService.create(new PatientService.CreateCommand(body.patientCode(), body.fullName(),
+                body.dateOfBirth(), body.gender(), body.phone(), body.email(), body.address(),
+                body.departmentId(), body.adminNotes(), body.doctorId()));
     }
 
     @PatchMapping("/{id}")
@@ -68,6 +68,7 @@ public class PatientController {
     @PostMapping("/{id}/assign-doctor")
     public Map<String, Object> assignDoctor(@PathVariable long id, 
                                            @RequestBody AssignDoctorRequest body) {
-        return patientService.assignDoctor(id, body.doctorId(), body.reason());
+        long doctorId = com.taman.common.ApiException.required(body.doctorId(), "doctorId", "Vui lòng chọn bác sĩ");
+        return patientService.assignDoctor(id, doctorId, body.reason());
     }
 }

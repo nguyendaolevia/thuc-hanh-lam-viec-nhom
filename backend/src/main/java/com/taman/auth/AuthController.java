@@ -1,5 +1,7 @@
 package com.taman.auth;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +10,8 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,11 +32,14 @@ public class AuthController {
     private final AuthService auth;
     private final SessionRevoker revoker;
     private final SecurityContextRepository contextRepository;
+    private final NamedParameterJdbcTemplate jdbc;
 
-    public AuthController(AuthService auth, SessionRevoker revoker, SecurityContextRepository contextRepository) {
+    public AuthController(AuthService auth, SessionRevoker revoker, SecurityContextRepository contextRepository,
+                          NamedParameterJdbcTemplate jdbc) {
         this.auth = auth;
         this.revoker = revoker;
         this.contextRepository = contextRepository;
+        this.jdbc = jdbc;
     }
 
     public record LoginRequest(
@@ -80,12 +87,21 @@ public class AuthController {
     @GetMapping("/me")
     public Map<String, Object> me() {
         AppUser user = auth.load(CurrentUser.id());
-        return Map.of(
-                "id", String.valueOf(user.getId()),
-                "username", user.getLoginName(),
-                "fullName", user.getFullName(),
-                "role", user.getRole().name(),
-                "mustChangePassword", user.isMustChangePassword());
+        Map<String, Object> me = new LinkedHashMap<>();
+        me.put("id", String.valueOf(user.getId()));
+        me.put("username", user.getLoginName());
+        me.put("fullName", user.getFullName());
+        me.put("role", user.getRole().name());
+        me.put("mustChangePassword", user.isMustChangePassword());
+        // Dòng phụ trên thanh trên cùng (Figma): mã BN cho bệnh nhân, tên khoa cho nhân viên và bác sĩ.
+        var params = new MapSqlParameterSource("uid", user.getId());
+        List<String> code = jdbc.queryForList("select patient_code from patient where user_id = :uid", params, String.class);
+        List<String> dept = jdbc.queryForList("""
+                select d.name from app_user u join department d on d.department_id = u.department_id
+                 where u.user_id = :uid""", params, String.class);
+        me.put("patientCode", code.isEmpty() ? null : code.get(0));
+        me.put("departmentName", dept.isEmpty() ? null : dept.get(0));
+        return me;
     }
 
     @PostMapping("/change-password")

@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Danh sách bác sĩ cho nhân viên y tế (không cần quyền quản trị như /users). */
+/** Danh mục bác sĩ và khoa dùng cho các ô chọn (không cần quyền quản trị như /users). */
 @RestController
 public class DoctorDirectoryController {
 
@@ -15,6 +15,12 @@ public class DoctorDirectoryController {
 
     public DoctorDirectoryController(PatientService patientService) {
         this.patientService = patientService;
+    }
+
+    /** Danh mục khoa cho ô chọn khoa (UI-12 cấp tài khoản nhân viên, bác sĩ). */
+    @GetMapping("/departments")
+    public List<Map<String, Object>> departments() {
+        return patientService.departments();
     }
 
     @GetMapping("/doctors")

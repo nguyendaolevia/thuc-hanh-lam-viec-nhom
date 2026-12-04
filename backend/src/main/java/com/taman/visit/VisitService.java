@@ -36,9 +36,11 @@ public class VisitService {
     }
 
     @Transactional
-    public Map<String, Object> create(long patientId, long doctorId, String visitDate, Long appointmentId) {
+    public Map<String, Object> create(long patientId, String visitDate, Long appointmentId) {
+        // Bác sĩ phụ trách luôn là người đang đăng nhập (TC-3.2-03), không nhận doctorId từ client.
+        AuthUser me = guard.requireRole(Role.DOCTOR);
         guard.checkPatient(patientId);
-        AuthUser me = guard.requireRole(Role.DOCTOR, Role.STAFF);
+        long doctorId = me.userId();
         
         LocalDate date;
         try {
@@ -48,6 +50,15 @@ public class VisitService {
                 "Ngày khám không hợp lệ", Map.of("visitDate", "Định dạng YYYY-MM-DD"));
         }
         
+        if (appointmentId != null) {
+            Integer owned = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM appointment WHERE appointment_id = :a AND patient_id = :p",
+                new MapSqlParameterSource().addValue("a", appointmentId).addValue("p", patientId), Integer.class);
+            if (owned == null || owned == 0) {
+                throw ApiException.validation(Map.of("appointmentId", "Lịch hẹn không thuộc bệnh nhân này"));
+            }
+        }
+
         MapSqlParameterSource params = new MapSqlParameterSource()
             .addValue("pid", patientId)
             .addValue("did", doctorId)
@@ -76,13 +87,15 @@ public class VisitService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> detail(long visitId) {
+        guard.requireRole(Role.DOCTOR, Role.PATIENT);
         List<Map<String, Object>> rows = jdbc.query("""
             SELECT v.visit_id, v.patient_id, p.patient_code, p.full_name as patient_name,
-                   v.doctor_id, d.full_name as doctor_name, v.visit_date, v.status,
+                   v.doctor_id, d.full_name as doctor_name, dept.name as department_name, v.visit_date, v.status,
                    v.published_version_no, v.created_at, v.updated_at
             FROM visit v
             JOIN patient p ON p.patient_id = v.patient_id
             JOIN app_user d ON d.user_id = v.doctor_id
+            LEFT JOIN department dept ON dept.department_id = d.department_id
             WHERE v.visit_id = :id
             """, new MapSqlParameterSource("id", visitId), (rs, i) -> {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -92,6 +105,7 @@ public class VisitService {
                 m.put("patientName", rs.getString("patient_name"));
                 m.put("doctorId", String.valueOf(rs.getLong("doctor_id")));
                 m.put("doctorName", rs.getString("doctor_name"));
+                m.put("departmentName", rs.getString("department_name"));
                 m.put("visitDate", rs.getDate("visit_date").toString());
                 m.put("status", rs.getString("status"));
                 m.put("publishedVersionNo", rs.getObject("published_version_no"));
@@ -173,7 +187,7 @@ public class VisitService {
     @Transactional
     public Map<String, Object> updateVersion(long visitId, int versionNo, String diagnosis,
                                             List<String> allergies, String summary, String instructions) {
-        guard.requireRole(Role.DOCTOR, Role.STAFF);
+        guard.requireRole(Role.DOCTOR);
         
         Map<String, Object> visit = detail(visitId);
         
@@ -226,6 +240,10 @@ public class VisitService {
         if (!Boolean.TRUE.equals(targetVersion.get("isDraft"))) {
             throw new ApiException(HttpStatus.CONFLICT, "VERSION_APPROVED",
                 "Phiên bản đã được duyệt rồi");
+        }
+        Object summary = targetVersion.get("summary");
+        if (summary == null || String.valueOf(summary).isBlank()) {
+            throw ApiException.validation(Map.of("summary", "Không được để trống Tóm tắt lâm sàng"));
         }
         
         jdbc.update("""
@@ -297,6 +315,10 @@ public class VisitService {
         
         List<Map<?, ?>> versions = versionsFrom(visit);
         Map<?, ?> latestVersion = versions.get(0);
+        if (Boolean.TRUE.equals(latestVersion.get("isDraft"))) {
+            // Đã có bản nháp đang sửa: trả lại bản đó thay vì tạo trùng (mỗi lần khám chỉ một bản nháp).
+            return visit;
+        }
         int newVersionNo = (int) latestVersion.get("versionNo") + 1;
         
         jdbc.update("""
@@ -320,7 +342,7 @@ public class VisitService {
     @Transactional(readOnly = true)
     public Map<String, Object> list(Long patientId, Long doctorId, String status, 
                                    int page, int limit) {
-        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR, Role.PATIENT);
+        AuthUser me = guard.requireRole(Role.DOCTOR, Role.PATIENT);
         
         MapSqlParameterSource params = new MapSqlParameterSource();
         List<String> where = new ArrayList<>();
@@ -330,15 +352,10 @@ public class VisitService {
             where.add("v.patient_id = :myPid");
             where.add("v.status = 'PUBLISHED'");
             params.addValue("myPid", guard.currentPatientId());
-        } else if (me.is(Role.DOCTOR)) {
-            where.add("v.doctor_id = :me");
-            params.addValue("me", me.userId());
         } else {
-            Long dept = guard.departmentOf(me.userId());
-            if (dept != null) {
-                where.add("(p.department_id = :dept OR p.department_id IS NULL)");
-                params.addValue("dept", dept);
-            }
+            // Bác sĩ thấy lần khám của bệnh nhân đang được giao cho mình.
+            where.add("EXISTS (SELECT 1 FROM doctor_patient dp WHERE dp.patient_id = v.patient_id AND dp.doctor_id = :me AND dp.ended_at IS NULL)");
+            params.addValue("me", me.userId());
         }
         
         if (patientId != null) {

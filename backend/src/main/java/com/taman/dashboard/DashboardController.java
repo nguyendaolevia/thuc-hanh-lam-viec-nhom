@@ -20,9 +20,4 @@ public class DashboardController {
     public Map<String, Object> patientDashboard() {
         return dashboardService.patientDashboard();
     }
-
-    @GetMapping("/staff")
-    public Map<String, Object> staffDashboard() {
-        return dashboardService.staffDashboard();
-    }
 }
