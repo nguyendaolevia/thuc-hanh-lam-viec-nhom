@@ -1,0 +1,369 @@
+package com.taman.visit;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.taman.account.Role;
+import com.taman.audit.AuditService;
+import com.taman.auth.AccessGuard;
+import com.taman.auth.AuthUser;
+import com.taman.common.ApiException;
+import com.taman.notification.NotificationService;
+
+@Service
+public class VisitService {
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final AccessGuard guard;
+    private final AuditService audit;
+    private final NotificationService notifications;
+
+    public VisitService(NamedParameterJdbcTemplate jdbc, AccessGuard guard,
+                       AuditService audit, NotificationService notifications) {
+        this.jdbc = jdbc;
+        this.guard = guard;
+        this.audit = audit;
+        this.notifications = notifications;
+    }
+
+    @Transactional
+    public Map<String, Object> create(long patientId, long doctorId, String visitDate, Long appointmentId) {
+        guard.checkPatient(patientId);
+        AuthUser me = guard.requireRole(Role.DOCTOR, Role.STAFF);
+        
+        LocalDate date;
+        try {
+            date = LocalDate.parse(visitDate);
+        } catch (Exception e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_DATE",
+                "Ngày khám không hợp lệ", Map.of("visitDate", "Định dạng YYYY-MM-DD"));
+        }
+        
+        MapSqlParameterSource params = new MapSqlParameterSource()
+            .addValue("pid", patientId)
+            .addValue("did", doctorId)
+            .addValue("date", date)
+            .addValue("appt", appointmentId)
+            .addValue("by", me.userId());
+        
+        Long visitId = jdbc.queryForObject("""
+            INSERT INTO visit (patient_id, doctor_id, visit_date, appointment_id, 
+                              status, created_by)
+            VALUES (:pid, :did, :date, :appt, 'DRAFT', :by)
+            RETURNING visit_id
+            """, params, Long.class);
+        
+        jdbc.update("""
+            INSERT INTO visit_version (visit_id, version_no, created_by, allergies)
+            VALUES (:vid, 1, :by, '{}')
+            """, new MapSqlParameterSource()
+                .addValue("vid", visitId)
+                .addValue("by", me.userId()));
+        
+        audit.record(me.userId(), "VISIT_CREATE", "visit", visitId, null);
+        
+        return detail(visitId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> detail(long visitId) {
+        List<Map<String, Object>> rows = jdbc.query("""
+            SELECT v.visit_id, v.patient_id, p.patient_code, p.full_name as patient_name,
+                   v.doctor_id, d.full_name as doctor_name, v.visit_date, v.status,
+                   v.published_version_no, v.created_at, v.updated_at
+            FROM visit v
+            JOIN patient p ON p.patient_id = v.patient_id
+            JOIN app_user d ON d.user_id = v.doctor_id
+            WHERE v.visit_id = :id
+            """, new MapSqlParameterSource("id", visitId), (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("visitId", String.valueOf(rs.getLong("visit_id")));
+                m.put("patientId", String.valueOf(rs.getLong("patient_id")));
+                m.put("patientCode", rs.getString("patient_code"));
+                m.put("patientName", rs.getString("patient_name"));
+                m.put("doctorId", String.valueOf(rs.getLong("doctor_id")));
+                m.put("doctorName", rs.getString("doctor_name"));
+                m.put("visitDate", rs.getDate("visit_date").toString());
+                m.put("status", rs.getString("status"));
+                m.put("publishedVersionNo", rs.getObject("published_version_no"));
+                m.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
+                m.put("updatedAt", rs.getTimestamp("updated_at").toInstant().toString());
+                return m;
+            });
+        
+        if (rows.isEmpty()) {
+            throw ApiException.notFound("VISIT_NOT_FOUND", "Không tìm thấy lần khám");
+        }
+        
+        Map<String, Object> visit = rows.get(0);
+        guard.checkPatient(Long.parseLong((String) visit.get("patientId")));
+        
+        List<Map<String, Object>> versions = jdbc.query("""
+            SELECT vv.visit_version_id, vv.version_no, vv.diagnosis, vv.allergies,
+                   vv.summary, vv.instructions, vv.change_reason, vv.created_at,
+                   vv.approved_at, vv.approved_by,
+                   creator.full_name as created_by_name,
+                   approver.full_name as approved_by_name
+            FROM visit_version vv
+            LEFT JOIN app_user creator ON creator.user_id = vv.created_by
+            LEFT JOIN app_user approver ON approver.user_id = vv.approved_by
+            WHERE vv.visit_id = :id
+            ORDER BY vv.version_no DESC
+            """, new MapSqlParameterSource("id", visitId), (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("versionId", String.valueOf(rs.getLong("visit_version_id")));
+                m.put("versionNo", rs.getInt("version_no"));
+                m.put("diagnosis", rs.getString("diagnosis"));
+                m.put("allergies", rs.getArray("allergies") != null ?
+                      List.of((String[]) rs.getArray("allergies").getArray()) : List.of());
+                m.put("summary", rs.getString("summary"));
+                m.put("instructions", rs.getString("instructions"));
+                m.put("changeReason", rs.getString("change_reason"));
+                m.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
+                m.put("approvedAt", rs.getTimestamp("approved_at") != null ?
+                      rs.getTimestamp("approved_at").toInstant().toString() : null);
+                m.put("createdByName", rs.getString("created_by_name"));
+                m.put("approvedByName", rs.getString("approved_by_name"));
+                m.put("isDraft", rs.getTimestamp("approved_at") == null);
+                return m;
+            });
+        
+        visit.put("versions", versions);
+        
+        return visit;
+    }
+
+    @Transactional
+    public Map<String, Object> updateVersion(long visitId, int versionNo, String diagnosis,
+                                            List<String> allergies, String summary, String instructions) {
+        guard.requireRole(Role.DOCTOR, Role.STAFF);
+        
+        Map<String, Object> visit = detail(visitId);
+        
+        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
+        Map<String, Object> targetVersion = versions.stream()
+            .filter(v -> (int) v.get("versionNo") == versionNo)
+            .findFirst()
+            .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
+        
+        if (!Boolean.TRUE.equals(targetVersion.get("isDraft"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_APPROVED",
+                "Không thể sửa phiên bản đã duyệt");
+        }
+        
+        int rows = jdbc.update("""
+            UPDATE visit_version
+            SET diagnosis = :diag, allergies = :allergies, summary = :summary, instructions = :inst
+            WHERE visit_id = :vid AND version_no = :vno AND approved_at IS NULL
+            """, new MapSqlParameterSource()
+                .addValue("diag", diagnosis == null || diagnosis.isBlank() ? null : diagnosis.trim())
+                .addValue("allergies", allergies == null ? new String[]{} : allergies.toArray(new String[0]))
+                .addValue("summary", summary == null || summary.isBlank() ? null : summary.trim())
+                .addValue("inst", instructions == null || instructions.isBlank() ? null : instructions.trim())
+                .addValue("vid", visitId)
+                .addValue("vno", versionNo));
+        
+        if (rows == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_APPROVED",
+                "Không thể sửa phiên bản đã duyệt");
+        }
+        
+        jdbc.update("UPDATE visit SET updated_at = now() WHERE visit_id = :id",
+                   new MapSqlParameterSource("id", visitId));
+        
+        return detail(visitId);
+    }
+
+    @Transactional
+    public Map<String, Object> approveVersion(long visitId, int versionNo) {
+        AuthUser me = guard.requireRole(Role.DOCTOR);
+        
+        Map<String, Object> visit = detail(visitId);
+        
+        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
+        Map<String, Object> targetVersion = versions.stream()
+            .filter(v -> (int) v.get("versionNo") == versionNo)
+            .findFirst()
+            .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
+        
+        if (!Boolean.TRUE.equals(targetVersion.get("isDraft"))) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_APPROVED",
+                "Phiên bản đã được duyệt rồi");
+        }
+        
+        jdbc.update("""
+            UPDATE visit_version
+            SET approved_by = :by, approved_at = now()
+            WHERE visit_id = :vid AND version_no = :vno
+            """, new MapSqlParameterSource()
+                .addValue("by", me.userId())
+                .addValue("vid", visitId)
+                .addValue("vno", versionNo));
+        
+        audit.record(me.userId(), "VISIT_VERSION_APPROVE", "visit_version", visitId, 
+                    "Version " + versionNo);
+        
+        return detail(visitId);
+    }
+
+    @Transactional
+    public Map<String, Object> publish(long visitId, int versionNo) {
+        AuthUser me = guard.requireRole(Role.DOCTOR);
+        
+        Map<String, Object> visit = detail(visitId);
+        
+        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
+        Map<String, Object> targetVersion = versions.stream()
+            .filter(v -> (int) v.get("versionNo") == versionNo)
+            .findFirst()
+            .orElseThrow(() -> ApiException.notFound("VERSION_NOT_FOUND", "Không tìm thấy phiên bản"));
+        
+        if (Boolean.TRUE.equals(targetVersion.get("isDraft"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VERSION_NOT_APPROVED",
+                "Vui lòng duyệt phiên bản trước khi công bố");
+        }
+        
+        int rows = jdbc.update("""
+            UPDATE visit
+            SET status = 'PUBLISHED', published_version_no = :vno, updated_at = now()
+            WHERE visit_id = :vid
+            """, new MapSqlParameterSource()
+                .addValue("vno", versionNo)
+                .addValue("vid", visitId));
+        
+        if (rows == 0) {
+            throw ApiException.notFound("VISIT_NOT_FOUND", "Không tìm thấy lần khám");
+        }
+        
+        audit.record(me.userId(), "VISIT_PUBLISH", "visit", visitId, "Version " + versionNo);
+        
+        long patientId = Long.parseLong((String) visit.get("patientId"));
+        Long patientUserId = jdbc.queryForObject(
+            "SELECT user_id FROM patient WHERE patient_id = :id",
+            new MapSqlParameterSource("id", patientId), Long.class);
+        
+        if (patientUserId != null) {
+            notifications.send(patientUserId, "CARE_PLAN_PUBLISHED",
+                "Tóm tắt sau khám ngày " + visit.get("visitDate") + " đã được công bố",
+                "VISIT", visitId);
+        }
+        
+        return detail(visitId);
+    }
+
+    @Transactional
+    public Map<String, Object> createNewVersion(long visitId, String changeReason) {
+        AuthUser me = guard.requireRole(Role.DOCTOR);
+        
+        if (changeReason == null || changeReason.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "MISSING_REASON",
+                "Vui lòng nhập lý do sửa đổi", Map.of("changeReason", "Vui lòng nhập lý do"));
+        }
+        
+        Map<String, Object> visit = detail(visitId);
+        
+        if (!"PUBLISHED".equals(visit.get("status"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NOT_PUBLISHED",
+                "Chỉ tạo version mới khi lần khám đã công bố");
+        }
+        
+        List<Map<String, Object>> versions = (List<Map<String, Object>>) visit.get("versions");
+        Map<String, Object> latestVersion = versions.get(0);
+        int newVersionNo = (int) latestVersion.get("versionNo") + 1;
+        
+        jdbc.update("""
+            INSERT INTO visit_version (visit_id, version_no, diagnosis, allergies, 
+                                      summary, instructions, change_reason, created_by)
+            SELECT visit_id, :newVno, diagnosis, allergies, summary, instructions, :reason, :by
+            FROM visit_version
+            WHERE visit_id = :vid AND version_no = :oldVno
+            """, new MapSqlParameterSource()
+                .addValue("newVno", newVersionNo)
+                .addValue("reason", changeReason.trim())
+                .addValue("by", me.userId())
+                .addValue("vid", visitId)
+                .addValue("oldVno", latestVersion.get("versionNo")));
+        
+        audit.record(me.userId(), "VISIT_VERSION_CREATE", "visit", visitId, 
+                    "Version " + newVersionNo + ": " + changeReason);
+        
+        return detail(visitId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> list(Long patientId, Long doctorId, String status, 
+                                   int page, int limit) {
+        AuthUser me = guard.requireRole(Role.STAFF, Role.DOCTOR);
+        
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        List<String> where = new ArrayList<>();
+        
+        if (me.is(Role.DOCTOR)) {
+            where.add("v.doctor_id = :me");
+            params.addValue("me", me.userId());
+        } else {
+            Long dept = guard.departmentOf(me.userId());
+            if (dept != null) {
+                where.add("(p.department_id = :dept OR p.department_id IS NULL)");
+                params.addValue("dept", dept);
+            }
+        }
+        
+        if (patientId != null) {
+            where.add("v.patient_id = :pid");
+            params.addValue("pid", patientId);
+        }
+        
+        if (doctorId != null) {
+            where.add("v.doctor_id = :did");
+            params.addValue("did", doctorId);
+        }
+        
+        if (status != null && !status.isBlank()) {
+            where.add("v.status = :status");
+            params.addValue("status", status.toUpperCase());
+        }
+        
+        String whereSql = where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where);
+        int size = Math.clamp(limit, 1, 100);
+        params.addValue("limit", size).addValue("offset", (Math.max(page, 1) - 1) * size);
+        
+        Integer total = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM visit v JOIN patient p ON p.patient_id = v.patient_id" + whereSql,
+            params, Integer.class);
+        
+        List<Map<String, Object>> items = jdbc.query("""
+            SELECT v.visit_id, v.patient_id, p.patient_code, p.full_name as patient_name,
+                   v.doctor_id, d.full_name as doctor_name, v.visit_date, v.status,
+                   v.published_version_no, v.created_at
+            FROM visit v
+            JOIN patient p ON p.patient_id = v.patient_id
+            JOIN app_user d ON d.user_id = v.doctor_id
+            """ + whereSql + " ORDER BY v.visit_date DESC, v.created_at DESC LIMIT :limit OFFSET :offset",
+            params, (rs, i) -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("visitId", String.valueOf(rs.getLong("visit_id")));
+                m.put("patientId", String.valueOf(rs.getLong("patient_id")));
+                m.put("patientCode", rs.getString("patient_code"));
+                m.put("patientName", rs.getString("patient_name"));
+                m.put("doctorId", String.valueOf(rs.getLong("doctor_id")));
+                m.put("doctorName", rs.getString("doctor_name"));
+                m.put("visitDate", rs.getDate("visit_date").toString());
+                m.put("status", rs.getString("status"));
+                m.put("publishedVersionNo", rs.getObject("published_version_no"));
+                m.put("createdAt", rs.getTimestamp("created_at").toInstant().toString());
+                return m;
+            });
+        
+        return Map.of("items", items, "total", total == null ? 0 : total, "page", page, "limit", size);
+    }
+}
