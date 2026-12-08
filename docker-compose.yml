@@ -1,10 +1,10 @@
-# Máy dev (chỉ bật PostgreSQL, backend và frontend chạy tay):
-#   docker compose up -d
+# Chạy demo (DB + backend + frontend, xem README.md):
+#   docker compose up -d --build
+#   mở https://localhost
 #   docker compose down        (thêm -v để xóa sạch dữ liệu, Flyway sẽ tạo lại từ đầu)
 #
-# Bản demo (DB + backend + frontend qua HTTPS, xem docs/demo.md):
-#   docker compose --profile demo up -d --build
-#   mở https://localhost  (http://localhost tự chuyển sang https)
+# Máy dev (chỉ bật PostgreSQL, backend và frontend chạy tay):
+#   docker compose up -d db
 #
 # Bảng và dữ liệu mẫu do Flyway bên backend tạo (backend/src/main/resources/db/migration)
 
@@ -29,7 +29,6 @@ services:
       retries: 10
 
   backend:
-    profiles: ["demo"]
     build: ./backend
     container_name: taman_backend
     environment:
@@ -45,7 +44,6 @@ services:
     restart: unless-stopped
 
   web:
-    profiles: ["demo"]
     build: ./frontend
     container_name: taman_web
     environment:

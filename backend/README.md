@@ -4,7 +4,7 @@ Spring Boot 4.2, Java 21, PostgreSQL 16.
 
 ## Chạy
 
-1. Ở **gốc repo**: `docker compose up -d` (DB `taman`, user `taman`, pass `taman`, cổng 5432).
+1. Ở **gốc repo**: `docker compose up -d db` (DB `taman`, user `taman`, pass `taman`, cổng 5432).
 2. Trong `backend/`:
 
 ```
